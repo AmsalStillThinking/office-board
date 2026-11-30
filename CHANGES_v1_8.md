@@ -218,27 +218,32 @@ Button on the Corner".
 ## v1.8.8 (30 Nov 2026): everyone changes their own nickname too
 
 Asked by the app owner on 30 Nov 2026, after changing their full name in Settings and still seeing their username on a
-task: "u should make an option to change the NickName at the settings". Task rows, the task lists' person filters and
-the name beside the gear show a person's nickname, where one is set, instead of their full name (the name pickers show
-"Name (Nickname)"), so a full name changed in v1.8.7's form did not show on tasks while a nickname was set, and until
+task: "u should make an option to change the NickName at the settings". Wherever the board names a person (task rows
+and details, history, notifications, the change log, routines, announcements, the person filters, the name beside the
+gear) it shows their nickname, where one is set, instead of their full name; only the name pickers show
+"Name (Nickname)". So a full name changed in v1.8.7's form did not show on tasks while a nickname was set, and until
 now only a director could change that. Whether a nickname (rather than a page not reloaded since the save) was the
 cause in the owner's case was not measured: their own row could not be read from this PC.
 
 - "Ganti nama saya" in Pengaturan has a second box under "Nama lengkap": "Panggilan" (English: Nickname), holding the
-  current nickname, with the line "Panggilan tampil di tugas dan daftar menggantikan nama lengkap. Kosongkan agar nama
-  lengkap yang tampil." "Simpan nama" saves both. The name beside the gear and the page under the dialog show the
-  result as for v1.8.7.
-- The page sends only the box or boxes changed since the form was filled (or since its last answer): the form is filled
-  from what the page loaded at sign-in, and an untouched box must not write that back over a director's newer edit. The
-  answer is the row as stored, and the form shows it. The director's dialog in Orang & Pengaturan now does the same for
-  the name and nickname, so its untouched boxes no longer undo a person's own newer edit.
+  nickname as the page loaded it, with the line "Panggilan tampil di tugas dan daftar menggantikan nama lengkap.
+  Kosongkan agar nama lengkap yang tampil." "Simpan nama" saves whichever of the two boxes was changed. The name beside
+  the gear and the page under the dialog show the result as for v1.8.7.
+- Only a box changed since the form was filled (or since its last answer) is sent, and a box changed only in spaces
+  counts as unchanged (the server trims): the form is filled from what the page loaded when it was opened or reloaded,
+  and an untouched box must not write that back over a director's newer edit. The answer is the row as stored, and the
+  form shows it, except in a box typed in while the answer was on its way, which keeps that text. The director's
+  dialog in Orang & Pengaturan now does the same for the name and nickname, so its untouched boxes no longer undo a
+  person's own newer edit; and a director who changes their own row there sees it beside the gear at once (before, only
+  after a reload).
 - `POST /api/me/name` takes `{ name, nick }`, either or both; a field left out is kept, so `{}` changes nothing (it was
   refused with `bad_input` in v1.8.7) and a page loaded before v1.8.8, which sends the name alone, keeps the nickname.
   The nickname is trimmed and cut at 40 characters, as in the director's form; an empty one clears it. A name that is
-  sent is still required and cut at 100. The role, username and active stay the director's.
+  sent is still required and cut at 100. The role, username and active stay the director's. `POST /api/people/:id`
+  already kept a name or nickname left out; the director's dialog now relies on that.
 - A change of either is written to the change log as before: the line reads "Data orang diubah" with the person as
-  both the one who did it and the one it was done to, named by their name of today; the nickname and name before and
-  after are only in the log's database row. Saving both unchanged logs nothing.
+  both the one who did it and the one it was done to, named by their nickname of today (or full name if none); the
+  nickname and name before and after are only in the log's database row. Saving both unchanged logs nothing.
 - Nothing checks a nickname against anyone else's, as for the name since v1.8.7, and the change log cannot show it
   plainly: a person who takes a colleague's nickname reads there as that colleague changing their own data. Refusing a
   nickname or name an active colleague already has, or showing "old -> new" in the log, is the owner's call.
@@ -253,17 +258,20 @@ cause in the owner's case was not measured: their own row could not be read from
 - Checks: the server test (`v1.8.8 a person changes their own full name and nickname in Settings, and nothing else`,
   which replaces the v1.8.7 one: every field of the director's form plus another person's id, a refused name taking no
   nickname, `{}` changing nothing, a name alone keeping the nickname, the emptied box `nick: ''` alone clearing it and
-  keeping the name, spaces clearing it, the nickname before and after in the stored row, the cuts at 100 and 40) and
-  the dictionary test, run by name: 2 of 2. Mutants, run by name: 11 of 11 caught, the control passed, RESULT: PASS
-  (`self_nick_ignored`, `self_nick_old_page_clears`, `self_nick_uncut`, `self_name_required_again`,
-  `self_nick_falsy_keeps`, `self_nick_after_unlogged`, `self_nick_change_unsaved`, and v1.8.7's four on the new lines:
+  keeping the name, spaces clearing it, the nickname before and after in the stored row, the cuts at 100 and 40, a
+  director's save without name and nickname keeping both) and the dictionary test, run by name: 2 of 2. Mutants, run
+  by name: 13 of 13 caught, the control passed, RESULT: PASS (`self_nick_ignored`, `self_nick_old_page_clears`,
+  `self_nick_uncut`, `self_name_required_again`, `self_nick_falsy_keeps`, `self_nick_after_unlogged`,
+  `dir_drops_omitted_nick`, `dir_requires_name`, `self_nick_change_unsaved`, and v1.8.7's four on the new lines:
   `self_name_other_row`, `self_name_blank`, `self_name_unlogged`, `self_name_before_password`); `self_name_takes_nick`
-  is gone, taking the nickname is now the rule. The dialogs were driven in one headless Chrome against the real
-  `app.js`, `style.css` and `i18n.json`, the server answered by the harness: 49 of 49, among them the task row naming
-  the person by the new nickname and, once it is emptied, by the full name with no reload; a full-name save after a
-  director's newer nickname sending no nickname; the late answer redrawing an otherwise empty page and leaving a
-  reopened Settings with typed text alone; the director's dialog sending no untouched name or nickname; the focus still
-  on the old password; the Indonesian and English labels; the dialog inside a 390 px window. Before the fixes the
-  close-before-the-answer case failed (34 of 35), and the stale-box, reopened-dialog and director's-dialog cases failed
-  (8 checks of 48; a ninth failure was a gap in the harness's own fake server, fixed in the harness). The whole
-  `server.test.mjs` and `browser_check.py` were not run.
+  is gone, taking the nickname is now the rule. The screen side was checked with a browser harness that is NOT in this
+  repository (it lived in the session's scratch folder): one headless Chrome against the real `app.js`, `style.css` and
+  `i18n.json`, the server answered by the harness, 58 of 58. Among them: the task row naming the person by the new
+  nickname and, once it is emptied, by the full name with no reload; a full-name save after a director's newer nickname
+  sending no nickname, also with a stray space in the nickname box; text typed while an answer was on its way staying
+  (both dialogs); the late answer redrawing an otherwise empty page and leaving a reopened Settings with typed text
+  alone; the director's dialog sending no untouched name or nickname, and a director's own new nickname showing beside
+  the gear; the focus still on the old password; the Indonesian and English labels; the dialog inside a 390 px window.
+  Each of those screen cases failed before its fix and passed after it. No committed check covers the screen side
+  (no mutant targets `app.js`); `browser_check.py` has no case for it and, like the whole `server.test.mjs`, was not
+  run.

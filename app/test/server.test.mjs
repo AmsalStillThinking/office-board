@@ -830,6 +830,11 @@ test('v1.8.8 a person changes their own full name and nickname in Settings, and 
   assert.equal(a.eventCount(), n + 5);
   assert.equal((await self({ name: 'x'.repeat(150), nick: 'y'.repeat(60) })).json.name.length, 100, 'cut at 100, as the director\'s form is');
   assert.equal(row(DEWI).nick, 'y'.repeat(40), 'the nickname is cut at 40, as the director\'s form is');
+  // the director's dialog leaves out a name and nickname it did not change (v1.8.8): the route keeps both
+  const kept = row(DEWI);
+  const dir = await a.req(D1, 'POST', '/api/people/' + DEWI, { keeper: 0, role: 'staf' });
+  assert.equal(dir.status, 200, dir.text);
+  assert.deepEqual([row(DEWI).name, row(DEWI).nick], [kept.name, kept.nick], 'a director\'s save without them keeps her name and nickname');
   // a temporary password must be replaced first, as for every other write
   const g = await a.signIn(GITA);
   a.sessions.set(GITA, g.headers.get('set-cookie').split(';')[0]);

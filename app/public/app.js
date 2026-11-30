@@ -109,6 +109,9 @@
     for (var i = 0; i < PEOPLE.length; i++) if (PEOPLE[i].id === id) return PEOPLE[i].nick || PEOPLE[i].name;
     return id || '';
   }
+  // v1.8.8: a name box counts as changed only when its trimmed text differs from what it was filled with, as the server
+  // trims too: a stray space in an untouched box must not send the stale value it still holds
+  function edited(text, was) { return String(text).trim() !== String(was || '').trim(); }
   function fmtDate(s) { return s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; }
   function fmtTime(ms) {
     var d = new Date(ms + 8 * 3600 * 1000).toISOString();
@@ -610,9 +613,10 @@
     dlg.showModal();
     document.getElementById('old-pin').focus();
   }
-  // v1.8.7: the person's own full name; v1.8.8: and nickname, which task rows and the gear show instead of the full name
-  // (the role and username stay the director's, in Orang & Pengaturan). Only a field changed since the form was filled is
-  // sent: ME is read once per page load, and an untouched box must not write it back over a director's newer edit.
+  // v1.8.7: the person's own full name; v1.8.8: and nickname, which the board shows instead of the full name wherever
+  // it names a person (personName; the pickers show both). The role and username stay the director's, in Orang &
+  // Pengaturan. Only a field changed since the form was filled is sent: ME is read once per page load, and an untouched
+  // box must not write it back over a director's newer edit.
   function nameForm(onSaved) {
     var msg = h('div', { cls: 'msg' });
     var was = { name: ME.name, nick: ME.nick || '' };
@@ -620,14 +624,16 @@
     var nick = h('input', { id: 'my-nick', type: 'text', maxlength: '40', autocomplete: 'nickname', 'aria-describedby': 'my-nick-help', value: was.nick });
     return h('form', { id: 'name-form', onsubmit: function (ev) {
       ev.preventDefault();
-      var body = {};
-      if (inp.value !== was.name) body.name = inp.value;
-      if (nick.value !== was.nick) body.nick = nick.value;
+      var sent = { name: inp.value, nick: nick.value }, body = {};
+      if (edited(sent.name, was.name)) body.name = sent.name;
+      if (edited(sent.nick, was.nick)) body.nick = sent.nick;
       api('POST', '/api/me/name', body).then(function (r) {
         if (!r.ok) return showErr(msg, r);
         was = { name: r.data.name, nick: r.data.nick }; // the answer is the row as stored now
-        ME.name = inp.value = r.data.name; // in place: api() drops answers once ME is another object
-        ME.nick = nick.value = r.data.nick;
+        ME.name = r.data.name; // in place: api() drops answers once ME is another object
+        ME.nick = r.data.nick;
+        if (inp.value === sent.name) inp.value = r.data.name; // a box typed in while the answer was on its way keeps it
+        if (nick.value === sent.nick) nick.value = r.data.nick;
         PEOPLE.forEach(function (p) { if (p.id === ME.id) { p.name = r.data.name; p.nick = r.data.nick; } });
         setChrome();
         onSaved();
@@ -1895,11 +1901,17 @@
           if (p) {
             // v1.8.8: a person changes their own name and nickname too, so these two go only when changed here: a box
             // left as the table loaded it must not write that back over the person's newer edit
+            var sent = { name: name.value, nick: nick.value };
             var body = { username: user.value, role: role.value, keeper: keeper.checked, active: active.checked };
-            if (name.value !== was.name) body.name = name.value;
-            if (nick.value !== was.nick) body.nick = nick.value;
+            if (edited(sent.name, was.name)) body.name = sent.name;
+            if (edited(sent.nick, was.nick)) body.nick = sent.nick;
             api('POST', '/api/people/' + encodeURIComponent(p.id), body).then(function (x) {
-              if (x.ok) { was = { name: x.data.person.name, nick: x.data.person.nick }; name.value = was.name; nick.value = was.nick; }
+              if (x.ok) {
+                was = { name: x.data.person.name, nick: x.data.person.nick };
+                if (name.value === sent.name) name.value = was.name; // a box typed in while the answer was on its way keeps it
+                if (nick.value === sent.nick) nick.value = was.nick;
+                if (ME && p.id === ME.id) { ME.name = was.name; ME.nick = was.nick; setChrome(); } // their own row: the gear too
+              }
               answer(msg, x, function (open) { return h('p', { cls: 'ok', role: 'status', text: (open ? '' : p.name + ': ') + t('saved') }); });
               if (x.ok) reload();
             });

@@ -441,9 +441,10 @@ export function createApp(opts) {
   }, 'pinchange');
 
   // v1.8.7: a person changes their own full name in Settings (owner, 28 Nov 2026). v1.8.8 (owner, 30 Nov 2026): and
-  // their own nickname, which task rows and the name beside the gear show instead of the full name; an empty one clears
-  // it, so the full name shows. A field left out is kept: the page sends only what was changed in the form, so a value
-  // it loaded before a director's newer edit is never written back (a page from before v1.8.8 sends the name alone).
+  // their own nickname, which the board shows instead of the full name wherever it names a person (the name pickers
+  // show both); an empty one clears it, so the full name shows. A field left out is kept: the page sends only what was
+  // changed in the form, so a value it loaded before a director's newer edit is never written back (a page from before
+  // v1.8.8 sends the name alone).
   // Only their own row: the role, username and active stay the director's (POST /api/people/:id). Logged as a director's
   // change is; neither name is checked against anyone else's.
   add('POST', '/api/me/name', async (ctx) => {
