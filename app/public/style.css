@@ -43,6 +43,7 @@ label.check { display: flex; gap: 10px; align-items: center; font-weight: 400; m
 .brand-mark { width: 34px; height: 34px; border-radius: 9px; background: #1d7a3a; /* v1.8.5 green, both themes (white 5.4:1) */ display: grid; place-items: center; flex: 0 0 auto; }
 .brand-mark svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
 #app-name { font-weight: 700; font-size: 16px; line-height: 1.2; }
+.top-txt { display: none; } /* v1.8.9: the page name and today, in the phone's top bar only */
 /* v1.7.24: the bell at the right of the app's name (the sidebar's top; the phone's top bar), its count a red dot-badge */
 .notif-btn { position: relative; margin-left: auto; flex: 0 0 auto; width: 40px; min-width: 40px; min-height: 40px; padding: 0; border: 0;
   border-radius: 10px; background: transparent; color: #f9f7f7; display: grid; place-items: center; }
@@ -392,45 +393,145 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   .menu { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-/* ------------------------------------------------------------------ phone and small tablet */
+/* ------------------------------------------------------------------ phone and small tablet
+   v1.8.9: the owner's phone design (canvas, 30 Nov 2026). A slim top bar that stays (page name, today, the bell); the
+   name, Pengaturan, ID | EN and dark mode are at the top of Lainnya; a bottom bar of 3 tabs (a director: 4) and Tugas
+   baru as a round button on the task pages; dense task rows. 900 px and up is unchanged. */
 @media (max-width: 899px) {
+  html { scroll-padding: 68px 0 150px; } /* a focused field is never left under the top bar or the bottom bar */
   #shell { flex-direction: column; }
-  #side { position: static; height: auto; flex: 0 0 auto; padding: 10px 16px; gap: 0; overflow: visible; }
+  #side { position: sticky; top: 0; z-index: 7; height: auto; flex: 0 0 auto; padding: 6px 6px 6px 16px; gap: 0; overflow: visible; }
+  .brand { gap: 10px; padding: 0; min-height: 44px; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 8px; }
+  #app-name, #me-box { display: none; }
+  .top-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+  #page-name { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+  #top-date { font-size: 12px; color: #b9c6dd; }
+  #top-date:empty { display: none; }
+  .notif-btn { width: 44px; min-width: 44px; min-height: 44px; }
   #nav-more, #nav .nav-label { display: none !important; }
-  #me-box { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; padding: 8px 0 0; }
-  #me-box .who { flex: 1 1 auto; }
-  #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; /* v1.7.23: as many as there are (4 or 5) */
-    background: var(--panel); border-top: 1px solid var(--line); }
-  #nav button { flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 4px 1px; border-radius: 0; color: var(--muted);
-    font-size: 11px; line-height: 1.2; text-align: center; overflow-wrap: normal; word-break: normal; hyphens: none; letter-spacing: -0.1px; }
-  #nav button:hover { background: var(--soft); color: var(--ink); }
-  #nav button.on { background: transparent; color: var(--accent); font-weight: 700; box-shadow: inset 0 3px 0 var(--accent); }
-  #nav #nav-new { color: var(--ink); font-weight: 600; }
-  #nav #nav-new .ic { width: 30px; height: 30px; padding: 6px; margin: 0; border-radius: 10px; background: var(--accent); color: #fff; }
-  #nav #nav-new.on { box-shadow: inset 0 3px 0 var(--accent); }
+  #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; /* as many tabs as there are (3 or 4) */
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
+  #nav button { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 2px 1px; border-radius: 10px; color: var(--muted);
+    font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; white-space: nowrap; }
+  #nav button .ic { width: 56px; height: 30px; padding: 4px 17px; border-radius: 15px; } /* the pill that marks the page you are on */
+  #nav button:hover { background: transparent; color: var(--ink); }
+  #nav button:hover .ic { background: var(--soft); }
+  #nav button.on { background: transparent; color: var(--ink); font-weight: 700; }
+  #nav button.on .ic { background: var(--tint); }
   #nav #nav-menu { display: flex; }
-  #view { padding: 14px 16px 110px; }
+  /* Tugas baru: out of the bar (a fixed child is no grid item), a round button over its right end */
+  #nav #nav-new { position: fixed; right: 16px; bottom: calc(85px + env(safe-area-inset-bottom, 0px)); z-index: 7; flex-direction: row; gap: 8px;
+    min-height: 56px; padding: 0 20px 0 16px; border-radius: 18px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 700;
+    box-shadow: 0 6px 16px rgba(17, 45, 78, .28); }
+  #nav #nav-new:hover { background: var(--accent-dk); }
+  #nav #nav-new .ic { width: 22px; height: 22px; padding: 0; margin: 0; border-radius: 0; background: none; color: inherit; }
+  body:not([data-page=my]):not([data-page=office]):not([data-page=exc]) #nav #nav-new { display: none; } /* the task pages only */
+  #view { padding: 12px 16px 168px; } /* the bar (69 px), the round button (56 px) and room, so the last row is never under them */
+  #view > h1, #view > .page-head > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+    white-space: nowrap; margin: -1px; padding: 0; } /* the top bar names the page; the heading stays for a screen reader */
+  .page-head { justify-content: flex-end; margin: 0 0 12px; }
   .signin-card { margin-top: 12px; padding: 20px 18px 22px; }
-  .toolbar > .fld { flex: 1 1 100%; }
+  /* Papan Saya: the toggle across the page; the four counts in one row, each tinted like its badge */
+  #my-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; }
+  .my-sum { margin: 4px 0 6px; padding: 0; border: 0; background: none; }
+  .my-sum h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .my-sum ul { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .sum-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 6px; padding: 8px; }
+  .sum-tile .badge { display: contents; } /* its icon beside the number, its word under them */
+  .sum-tile .badge svg { grid-area: 1 / 1; width: 16px; height: 16px; }
+  .sum-tile strong { grid-area: 1 / 2; font-size: 22px; color: var(--ink); }
+  .sum-tile .badge span { grid-column: 1 / -1; font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+  .sum-busuk { color: var(--busuk); background: var(--busuk-bg); border-color: #eba9a2; }
+  .sum-layu { color: var(--layu); background: var(--layu-bg); border-color: #e5c878; }
+  .sum-segar { color: var(--segar); background: var(--segar-bg); border-color: #9ccfab; }
+  .sum-macet { color: var(--macet); background: var(--macet-bg); border-color: #b9a8e0; }
+  /* Papan Kantor: Daftar | Kanban | Timeline across the top, search on its own line, the two filters side by side */
+  .toolbar { gap: 8px; }
+  .toolbar .seg { order: -1; flex: 1 1 100%; margin-left: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .toolbar > .fld { flex: 1 1 calc(50% - 4px); min-width: 0; } /* two a line, so the count and Hapus filter go under them */
+  .toolbar > .fld-search { flex: 1 1 100%; max-width: none; }
   .toolbar .fld select { flex: 1 1 auto; min-width: 0; }
-  /* Papan Kantor Daftar: each task is one stacked box with no header row; the cells say "Tenggat:" and "dari X" */
+  #f-count { flex: 1 1 auto; margin: 0; font-size: 14px; }
+  /* every task list: one row a task, no header row. Line 1: the urgency (and the status) with the date at the right;
+     line 2: the title and "Jenis · notes · PIC & Tim · dari X", beside them the one quick button; a form under it */
   .tlist { min-width: 0; }
   .tlist-scroll { max-height: none; } /* no header row to freeze on a phone: the stacked list scrolls with the page */
-  .tr.th, .tr > .c-type, .tr > .c-note, .wide-only { display: none; }
+  .tr.th, .tr > .c-type, .tr > .c-note, .tr > .c-who, .tr > .c-from, .wide-only { display: none; }
   .phone-only { display: inline; }
-  .tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px 12px; }
+  .tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 10px 12px; }
+  .tr::after { content: ''; order: 4; flex: 0 0 100%; } /* ends line 1 */
+  .tr.tr-parent::after { content: none; }
   .tr > div { padding: 0; }
   .tr.tr-sub { padding-left: 32px; } /* the whole stacked box of a sub-task is indented */
   .tr-sub > .c-task { padding-left: 0; }
   .tr.tr-parent { padding-bottom: 0; }
-  .tr > .c-task, .tr > .c-due, .tr > .c-closed, .tr > .c-act, .tr > .c-extra { flex: 1 1 100%; }
-  .tr > .c-act { order: 6; } .tr > .c-extra { order: 7; }
-  .tr .c-task .sub { margin-top: -6px; }
-  .c-urg { order: 1; } .c-st { order: 2; } .c-due { order: 3; font-size: 14px; color: var(--muted); } .c-who { order: 4; font-size: 14px; }
-  .c-from { order: 5; font-size: 14px; color: var(--muted); }
-  .c-closed { order: 3; font-size: 14px; color: var(--muted); } /* Riwayat Tugas: "Ditutup:" under "Tenggat:" */
-  .c-due .sub { display: inline; font-size: 14px; }
+  .c-urg { order: 1; } .c-st { order: 2; }
+  .tr > .c-due, .tr > .c-closed { order: 3; font-size: 13px; color: var(--muted); }
+  .tr > .c-due { margin-left: auto; text-align: right; }
+  .tr.age-busuk > .c-due { color: var(--busuk); font-weight: 700; }
+  .tr.age-layu > .c-due { color: var(--layu); font-weight: 700; }
+  .tlist:not(.t-closed) .c-due > .phone-only:first-child { display: none; } /* "Tenggat:" only on Riwayat Tugas, beside "Ditutup:" */
+  .c-due .sub { display: inline; font-size: 13px; }
   .c-due .sub:not(:empty)::before { content: " · "; }
+  .tr > .c-task { order: 5; flex: 1 1 0; min-width: 0; }
+  .tr .title { min-height: 0; line-height: 1.3; } /* the whole row is the tap target */
+  .tr .c-task .sub { margin-top: 2px; }
+  .tr > .c-act { order: 6; flex: 0 0 auto; }
+  .tr > .c-act:has(> :nth-child(2):not(.btn-open)) { flex-basis: 100%; } /* two buttons (Terima and Minta koreksi): their own line */
+  .c-act .btn-open { display: none; } /* Buka: a tap on the row opens the task */
+  .tr > .c-extra { order: 7; flex: 1 1 100%; }
+  /* the task panel: Kembali at the top left; the facts as label-over-value, two a line; the buttons, the form one
+     opens and its messages in a bar at the foot of the screen, the rarer buttons behind Lainnya */
+  .dr-body { padding: 14px 16px 28px; }
+  #card-detail .dr-head { padding-left: 8px; }
+  #card-detail #drawer-close { order: -1; width: auto; margin-left: 0; padding: 0 12px 0 6px; gap: 6px; border: 0; background: none; color: var(--ink); font-size: 15px; }
+  #card-detail .dr-head > .tag { margin-left: auto; }
+  #card-detail .dr-body { padding-bottom: 110px; }
+  .dr-body > .table-wrap { max-height: none; overflow: visible; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .facts tr { display: flex; flex-direction: column; min-width: 0; }
+  .facts th, .facts td { display: block; width: auto; padding: 0; border: 0; background: none; }
+  .facts th { font-size: 13px; font-weight: 400; }
+  .facts td { font-weight: 600; overflow-wrap: anywhere; }
+  .facts tr[data-k=lbl_due], .facts tr[data-k=lbl_team], .facts tr[data-k=f_note], .facts tr[data-k=lbl_viewers] { grid-column: 1 / -1; }
+  #card-detail .act-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; max-height: 75vh; overflow-y: auto;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -6px 16px rgba(17, 45, 78, .1); }
+  #card-detail .act-bar > .acts { order: 2; }
+  #card-detail .act-bar > .msg { order: 1; }
+  #card-detail .act-bar .inline-form, #card-detail .act-bar .err, #card-detail .act-bar .ok { margin: 0; }
+  #card-detail .acts > button { flex: 1 1 auto; }
+  #card-detail .acts .act-more { display: none; order: -1; flex: 1 1 100%; }
+  #card-detail .acts.open .act-more { display: inline-flex; }
+  #card-detail #d-more { display: inline-flex; flex: 0 0 auto; }
+  #card-detail #d-more::after { content: ''; width: 7px; height: 7px; margin-top: 4px; border-left: 2px solid; border-top: 2px solid; transform: rotate(45deg); }
+  #card-detail #d-more[aria-expanded=true]::after { margin: -4px 0 0; transform: rotate(225deg); }
+  /* Tugas baru: the short fields in pairs, Judul alone; Buat tugas (and a refusal of it) always at the foot */
+  #new-form .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  #new-form .grid2 > .f-wide { grid-column: 1 / -1; }
+  #new-form .grid2 label.check { margin-bottom: 0; }
+  #new-panel .dr-body { padding-bottom: 0; } /* sticky stops at the panel's padding: the foot carries the room itself */
+  #new-form .form-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; margin: 16px -16px 0;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
+  #new-form .form-foot > .msg { order: -1; }
+  #new-form .form-foot .err { margin: 0 0 8px; }
+  #new-submit { flex: 1 1 auto; }
+  /* Lainnya: your card (name, Pengaturan, language, dark mode), then the pages as one list */
+  .menu-me { display: flex; flex-direction: column; margin: 0 0 14px; padding: 4px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .menu-who { display: flex; align-items: center; gap: 10px; min-height: 60px; }
+  .menu-who .av { width: 40px; height: 40px; font-size: 14px; }
+  .menu-who strong { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .menu-pref { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; margin: 0; font-weight: 400; border-top: 1px solid var(--line); }
+  #menu-dark { position: relative; width: 48px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 14px; background: var(--line-2); appearance: none; cursor: pointer; }
+  #menu-dark::before { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+  #menu-dark:checked { background: var(--accent); }
+  #menu-dark:checked::before { left: 23px; }
+  .menu { gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .menu button { min-height: 52px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+  .menu button:last-child { border-bottom: 0; }
+  .menu button:hover { background: var(--soft); }
+  .menu button > span:not(.nav-n) { flex: 1 1 auto; }
+  .menu button::after { content: ''; width: 8px; height: 8px; margin-right: 4px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); }
 }
 
 /* v1.6.1: sub-tasks in Tugas baru. A row: the title on its own line, then PIC, date and Hapus, wrapping on a phone */
@@ -471,6 +572,12 @@ fieldset.new-subs legend { font-weight: 600; padding: 0 4px; }
 @media (max-width: 899px) {
   #nav #nav-menu { position: relative; }
   #nav .nav-n { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; background: var(--accent); color: #fff; }
+  /* v1.8.9, here because the rules they change come after the phone block: the strip one line with Baca at its end;
+     a Tugas baru sub-task row's PIC, Tenggat and X on one line */
+  .strip { flex-wrap: nowrap; padding: 6px 6px 6px 12px; }
+  .strip p { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub-row select, .sub-row .sub-due { flex: 1 1 0; }
+  .sub-row .sub-del { width: 44px; min-width: 44px; padding: 0; }
 }
 
 /* ------------------------------------------------------------------ v1.7.25: dark mode
@@ -513,5 +620,9 @@ fieldset.new-subs legend { font-weight: 600; padding: 0 4px; }
   html[data-theme=dark] .av { box-shadow: 0 0 0 1px rgba(219, 226, 239, .3); } /* the navy avatar colour on a dark panel */
 }
 @media screen and (max-width: 899px) {
-  html[data-theme=dark] #nav button.on { color: #93b9ea; } /* the phone's bottom bar: the page you are on, as text */
+  /* v1.8.9: the phone's summary tiles keep their badge's dark border */
+  html[data-theme=dark] .sum-busuk { border-color: #7a3a35; }
+  html[data-theme=dark] .sum-layu { border-color: #7a6020; }
+  html[data-theme=dark] .sum-segar { border-color: #2f6b45; }
+  html[data-theme=dark] .sum-macet { border-color: #5d4a8c; }
 }

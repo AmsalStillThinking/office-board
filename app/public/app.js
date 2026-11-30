@@ -270,6 +270,7 @@
     kanban: 'M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v13h-4z',
     timeline: 'M3 5h10M7 12h12M5 19h8',
     close: 'M6 6l12 12M18 6L6 18',
+    back: 'M19 12H5M11 18l-6-6 6-6', // v1.8.9: the phone's Kembali
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M20 20l-3.5-3.5',
     ann: 'M3 10v4h3l6 4V6L6 10zM15.5 9.5a3.5 3.5 0 0 1 0 5M18.5 7a7 7 0 0 1 0 10', // v1.7 Pengumuman: a megaphone
     pin: 'M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8',
@@ -304,7 +305,8 @@
     var av = document.getElementById('me-avatar');
     clear(av);
     if (ME) av.appendChild(avatar(ME.id));
-    document.getElementById('today-line').textContent = ME && TODAY && !ME.must_change_pin ? tf('today_is', { d: fmtDate(TODAY) }) : '';
+    document.getElementById('today-line').textContent = document.getElementById('top-date').textContent =
+      ME && TODAY && !ME.must_change_pin ? tf('today_is', { d: fmtDate(TODAY) }) : '';
     var sb = document.getElementById('settings-btn'); // v1.3: Ganti PIN opens from here, beside the name (v1.8.7: the name too)
     sb.setAttribute('aria-label', t('my_settings')); sb.title = t('my_settings');
     // v1.7.25: under the name, ID | EN and dark mode
@@ -331,6 +333,12 @@
     notifCount(bell.hidden ? 0 : NOTIF_NEW);
     nav.hidden = more.hidden = !ME || !!ME.must_change_pin;
     document.body.classList.toggle('signed-out', nav.hidden); // sign-in and the first PIN change: a card, no sidebar
+    // v1.8.9: the phone's top bar names the page (under a task panel or Tugas baru: the page under it); body's data-page
+    // tells style.css on which pages the round Tugas baru button shows
+    var page = nav.hidden ? '' : currentRoute().name;
+    if (page === 'card' || page === 'new') page = LAST ? LAST.name : home();
+    document.getElementById('page-name').textContent = page ? t({ my: 'nav_my', office: 'nav_office', menu: 'nav_menu' }[page] || page) : t('app_name');
+    document.body.setAttribute('data-page', page);
     if (!ME) { dropLayer(); return; }
     if (ME.must_change_pin) return;
     // FX5: a director's first tab is Pengecualian (their home). v1.7.23: Permintaan Saya is a half of Papan Saya now,
@@ -498,7 +506,11 @@
   // keepOnScrim: a click beside the panel does not close it (the new-task form would lose what was typed)
   function openDrawer(id, labelId, headBits, keepOnScrim) {
     clear(layer);
-    var close = h('button', { type: 'button', id: 'drawer-close', cls: 'icon-btn secondary', 'aria-label': t('close_panel'), onclick: closeDrawer }, icon('close'));
+    // v1.8.9: a task's panel fills a phone, so its X is "<- Kembali" there (it does the same); its name follows the words shown
+    var task = id === 'card-detail';
+    var cls = function (el, c) { el.setAttribute('class', 'ic ' + c); return el; };
+    var close = h('button', { type: 'button', id: 'drawer-close', cls: 'icon-btn secondary', 'aria-label': task ? null : t('close_panel'), onclick: closeDrawer },
+      task ? [cls(icon('back'), 'phone-only'), cls(icon('close'), 'wide-only'), h('span', { cls: 'vh wide-only', text: t('close_panel') }), h('span', { cls: 'phone-only', text: t('back') })] : icon('close'));
     var body = h('div', { cls: 'dr-body' });
     // tabindex -1: a click on plain text inside keeps the focus in the panel, so Escape still reaches it
     var panel = h('aside', { cls: 'drawer', id: id, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': labelId, tabindex: '-1',
@@ -806,12 +818,12 @@
   // v1.7.3: Papan Saya's summary card, how many of my open tasks carry each badge the cards below carry. A task
   // waiting for confirmation or approval has no age, and a Menunggu task can be both Due and Macet.
   function mySummary(cards) {
-    var tile = function (n, badge) { return h('li', { cls: 'sum-tile' }, h('strong', { text: String(n) }), badge); };
+    var tile = function (n, badge, k) { return h('li', { cls: 'sum-tile sum-' + k }, h('strong', { text: String(n) }), badge); }; // v1.8.9: k tints it on a phone
     var count = function (age) { return cards.filter(function (c) { return c.age === age; }).length; };
     return h('section', { cls: 'panel my-sum', id: 'my-sum', 'aria-labelledby': 'my-sum-h' },
       h('h2', { id: 'my-sum-h', text: t('my_sum') }),
-      h('ul', {}, tile(count('busuk'), ageBadge('busuk')), tile(count('layu'), ageBadge('layu')), tile(count('segar'), ageBadge('segar')),
-        tile(cards.filter(function (c) { return c.macet; }).length, macetBadge())));
+      h('ul', {}, tile(count('busuk'), ageBadge('busuk'), 'busuk'), tile(count('layu'), ageBadge('layu'), 'layu'), tile(count('segar'), ageBadge('segar'), 'segar'),
+        tile(cards.filter(function (c) { return c.macet; }).length, macetBadge(), 'macet')));
   }
   // Catat > Sanggupi > Kerjakan > Buktikan > Selesai, with the current stage marked
   function stepsBar(status) {
@@ -922,12 +934,14 @@
       quickSel.addEventListener('change', function () { OFFICE.q = quickSel.value; refilter(); });
       ownerSel.addEventListener('change', function () { OFFICE.owner = ownerSel.value; refilter(); });
       search.addEventListener('input', function () { OFFICE.text = search.value; refilter(); });
+      // v1.8.9: the phone says how many the filters leave, beside Hapus filter (the desktop row has no room for it)
+      var count = h('p', { id: 'f-count', cls: 'phone-only muted' });
       view.appendChild(h('section', { id: 'office-view', 'data-view': mode },
         h('div', { cls: 'toolbar' },
           h('label', { cls: 'fld fld-search', for: 'f-q' }, h('span', { cls: 'vh', text: t('f_search') }), icon('search'), search),
           h('label', { cls: 'fld', for: 'f-quick' }, h('span', { cls: 'vh', text: t('q_label') }), quickSel),
           h('label', { cls: 'fld', for: 'f-owner' }, h('span', { cls: 'vh', text: t('lbl_people') }), ownerSel),
-          clearBtn, seg),
+          count, clearBtn, seg),
         body, mode === 'list' ? null : legend())); // the list's Urgensi column already names each colour
 
       function paint() {
@@ -936,7 +950,8 @@
           return quickOk(c, OFFICE.q) && (!OFFICE.owner || onTeam(c, OFFICE.owner)) &&
             (!text || (c.title + ' #' + c.id + ' ' + teamLabel(c) + ' ' + personName(c.requester) + ' ' + t('type_' + c.type)).toLowerCase().indexOf(text) >= 0);
         }).sort(byUrgency);
-        clearBtn.hidden = !(OFFICE.q !== 'all' || OFFICE.owner || text);
+        count.hidden = clearBtn.hidden = !(OFFICE.q !== 'all' || OFFICE.owner || text);
+        count.textContent = tf('filter_count', { a: rows.length, b: all.length });
         clear(body);
         body.appendChild(mode === 'kanban' ? kanbanView(rows) : mode === 'timeline' ? timelineView(rows) : listView(rows, paint, body));
       }
@@ -1084,12 +1099,12 @@
       c.routine_key ? t('note_routine') : '', c.hard ? t('lbl_hard') : ''].filter(Boolean); // the table shows no task numbers
     var jenis = t('type_' + c.type), from = personName(c.requester);
     var title = h('button', { type: 'button', cls: 'title', text: c.title });
-    // the phone has no header row: its stacked row says the jenis and the notes under the title, "Tenggat:" and
-    // "dari X" itself, and hides the Jenis and Keterangan cells
+    // the phone has no header row: its stacked row says the jenis, the notes, the team and "dari X" in one line under
+    // the title (v1.8.9), and hides the Jenis, Keterangan, PIC & Tim and Dari cells
     return h('div', { cls: 'tr' + (c.parent != null ? ' tr-sub' : '') + (c.age ? ' age-' + c.age : ''), role: 'row', 'data-id': String(c.id), 'data-status': c.status,
       onclick: opener(title, c.id) },
       h('div', { role: 'cell', cls: 'c-task' }, title,
-        h('span', { cls: 'sub' }, h('span', { cls: 'phone-only', text: [jenis].concat(flags).join(' · ') }))),
+        h('span', { cls: 'sub' }, h('span', { cls: 'phone-only', text: [jenis].concat(flags, [teamLabel(c), tf('from_req', { name: from })]).join(' · ') }))),
       h('div', { role: 'cell', cls: 'c-note' }, flags.map(function (f) { return h('span', { text: f }); })), // one note a line
       h('div', { role: 'cell', cls: 'c-type', text: jenis }), // v1.7.14: Jenis before PIC & Tim (the owner's choice)
       h('div', { role: 'cell', cls: 'c-who', text: teamLabel(c) }), // names only, no avatar (the owner's choice)
@@ -1097,7 +1112,9 @@
       my && !exc ? null : h('div', { role: 'cell', cls: 'c-st' }, statusBadge(c.status)),
       closed || exc ? null : h('div', { role: 'cell', cls: 'c-urg' }, ageBadge(c.age), c.macet ? macetBadge() : null,
         c.waitingYou ? h('span', { cls: 'flag you', text: t('exc_waiting') }) : null),
-      h('div', { role: 'cell', cls: 'c-due' }, h('span', { cls: 'phone-only', text: t('lbl_due') + ': ' }), h('span', { text: fmtDate(c.due) }),
+      // v1.8.9: the phone shows the date without this year's number
+      h('div', { role: 'cell', cls: 'c-due' }, h('span', { cls: 'phone-only', text: t('lbl_due') + ': ' }), h('span', { cls: 'wide-only', text: fmtDate(c.due) }),
+        h('span', { cls: 'phone-only', text: c.due && c.due.slice(0, 4) === TODAY.slice(0, 4) ? fmtDate(c.due).slice(0, 5) : fmtDate(c.due) }),
         h('span', { cls: 'sub', text: dueText(c) })),
       closed ? h('div', { role: 'cell', cls: 'c-closed' }, h('span', { cls: 'phone-only', text: t('lbl_closed') + ': ' }), // the office day
         h('span', { text: c.closed_at ? fmtTime(c.closed_at).slice(0, 10) : '' })) : null,
@@ -1264,12 +1281,14 @@
         owner: peopleSelect('new-sub-owner-' + k, null, false), due: h('input', { id: 'new-sub-due-' + k, cls: 'sub-due', type: 'date' }) };
       r.owner.value = owner.value;
       r.due.value = due.value;
-      r.del = h('button', { type: 'button', cls: 'secondary small sub-del', text: t('sub_row_remove'), onclick: function () {
+      // v1.8.9: an X on a phone, so PIC and Tenggat fit beside it (aria-label: renumber())
+      r.del = h('button', { type: 'button', cls: 'secondary small sub-del', onclick: function () {
         subRows.splice(subRows.indexOf(r), 1);
         subList.removeChild(r.wrap);
         renumber();
         document.getElementById('new-add-sub').focus();
-      } });
+      } }, h('span', { cls: 'wide-only', text: t('sub_row_remove') }), icon('close'));
+      r.del.lastChild.setAttribute('class', 'ic phone-only');
       r.wrap = h('div', { cls: 'sub-row' }, r.title, r.owner, r.due, r.del);
       subRows.push(r);
       subList.appendChild(r.wrap);
@@ -1331,7 +1350,7 @@
         requester ? h('div', {}, h('label', { for: 'new-requester', text: t('f_requester') }), requester) : null,
         h('div', {}, h('label', { for: 'new-owner', text: t('f_owner') }), owner),
         requester ? null : h('div', {}),
-        h('div', {}, h('label', { for: 'new-title', text: t('f_title') }), title),
+        h('div', { cls: 'f-wide' }, h('label', { for: 'new-title', text: t('f_title') }), title), // v1.8.9: alone on its line on a phone
         h('div', {}, h('label', { for: 'new-due', text: t('f_due') }), due),
         h('div', {}, h('label', { for: 'new-type', text: t('f_type') }), type),
         h('div', {}, h('label', { for: 'new-source', text: t('f_source') }), source),
@@ -1343,8 +1362,8 @@
       filesLabel, files.wrap,
       privLabel,
       viewers,
-      h('div', { cls: 'row' }, h('button', { type: 'submit', id: 'new-submit', text: t('btn_create') })),
-      msg);
+      // v1.8.9: a phone keeps Buat tugas, and a refusal of it, at the foot of the screen
+      h('div', { cls: 'form-foot' }, h('div', { cls: 'row' }, h('button', { type: 'submit', id: 'new-submit', text: t('btn_create') })), msg));
     d.body.appendChild(form);
     title.focus();
   }
@@ -1436,7 +1455,7 @@
       // v1.6.8: added by its Penerima; nothing can be done on it until its Pemberi approves
       if (c.status === 'usul') box.appendChild(h('p', { cls: 'muted', id: 'd-pending', text: tf('pending_line', { name: personName(c.requester) }) }));
       var dl = h('table', { cls: 'facts' });
-      var row = function (k, v) { dl.appendChild(h('tr', {}, h('th', { text: t(k) }), h('td', { text: v }))); };
+      var row = function (k, v) { dl.appendChild(h('tr', { 'data-k': k }, h('th', { text: t(k) }), h('td', { text: v }))); }; // v1.8.9: k = the phone's wide lines
       row('lbl_owner', personName(c.owner));
       if (c.members.length) row('lbl_team', namesOf(c.members));
       row('lbl_requester', personName(c.requester));
@@ -1471,19 +1490,36 @@
         extra.appendChild(h('form', { cls: 'inline-form', onsubmit: function (ev) { ev.preventDefault(); act(c.id, 'return', { reason: reason.value }, slot); } },
           h('label', { for: reason.id, text: t('f_reason') }), reason, h('button', { type: 'submit', id: 'd-return-send', text: t('btn_send') })));
       } }));
-      if (can.due) acts.appendChild(h('button', { type: 'button', id: 'd-due', cls: 'secondary', text: t('btn_move_due'), onclick: function () { clear(extra); extra.appendChild(dueForm(c, slot)); } }));
-      if (can.owner) acts.appendChild(h('button', { type: 'button', id: 'd-owner', cls: 'secondary', text: t('btn_reassign'), onclick: function () { clear(extra); extra.appendChild(ownerForm(c, slot)); } }));
+      // v1.8.9: act-more = the rarer ones, which a phone keeps behind its Lainnya button (#d-more)
+      if (can.due) acts.appendChild(h('button', { type: 'button', id: 'd-due', cls: 'secondary act-more', text: t('btn_move_due'), onclick: function () { clear(extra); extra.appendChild(dueForm(c, slot)); } }));
+      if (can.owner) acts.appendChild(h('button', { type: 'button', id: 'd-owner', cls: 'secondary act-more', text: t('btn_reassign'), onclick: function () { clear(extra); extra.appendChild(ownerForm(c, slot)); } }));
       // v1.6: the team and who may see the task
-      if (can.team) acts.appendChild(h('button', { type: 'button', id: 'd-team', cls: 'secondary', text: t('btn_team'), onclick: function () { clear(extra); extra.appendChild(teamForm(c, slot)); } }));
-      if (can.viewers) acts.appendChild(h('button', { type: 'button', id: 'd-viewers', cls: 'secondary', text: t('btn_viewers'), onclick: function () { clear(extra); extra.appendChild(viewersForm(c, r.data.viewers, slot)); } }));
-      if (can.cancel) acts.appendChild(h('button', { type: 'button', id: 'd-cancel', cls: 'danger', text: t('btn_cancel_card'), onclick: function () { clear(extra); extra.appendChild(cancelForm(c, slot)); } }));
+      if (can.team) acts.appendChild(h('button', { type: 'button', id: 'd-team', cls: 'secondary act-more', text: t('btn_team'), onclick: function () { clear(extra); extra.appendChild(teamForm(c, slot)); } }));
+      if (can.viewers) acts.appendChild(h('button', { type: 'button', id: 'd-viewers', cls: 'secondary act-more', text: t('btn_viewers'), onclick: function () { clear(extra); extra.appendChild(viewersForm(c, r.data.viewers, slot)); } }));
+      if (can.cancel) acts.appendChild(h('button', { type: 'button', id: 'd-cancel', cls: 'danger act-more', text: t('btn_cancel_card'), onclick: function () { clear(extra); extra.appendChild(cancelForm(c, slot)); } }));
       // v1.6.8: its Pemberi approves or turns it down; a director may turn it down; the Penerima who added it takes it back
       if (can.approve) acts.appendChild(h('button', { type: 'button', id: 'd-approve', text: t('btn_approve'), onclick: function () { act(c.id, 'approve', {}, slot); } }));
       var rejectKey = c.owner === ME.id ? 'btn_withdraw' : 'btn_reject';
       if (can.reject) acts.appendChild(h('button', { type: 'button', id: 'd-reject', cls: 'secondary', text: t(rejectKey), onclick: function () { rejectForm(c, slot, extra, rejectKey); } }));
-      if (acts.firstChild) box.appendChild(acts);
-      box.appendChild(extra);
-      box.appendChild(slot);
+      // v1.8.9: on a phone the buttons, the form one opens and its messages are one bar at the foot of the screen
+      // (.act-bar); a desktop shows them where they always were. A rarer button picked from the phone's Lainnya closes
+      // the list, so it is hidden: the focus goes to the form it opened
+      if (acts.querySelector('.act-more')) {
+        var moreBtn = h('button', { type: 'button', id: 'd-more', cls: 'secondary phone-only', 'aria-expanded': 'false', text: t('nav_menu'), onclick: function () {
+          moreBtn.setAttribute('aria-expanded', String(acts.classList.toggle('open')));
+        } });
+        acts.appendChild(moreBtn);
+        acts.addEventListener('click', function (ev) {
+          var b = ev.target.closest('.act-more');
+          if (!b) return;
+          acts.classList.remove('open');
+          moreBtn.setAttribute('aria-expanded', 'false');
+          var f = extra.querySelector('input, select, textarea, button');
+          if (!b.offsetParent && f) f.focus();
+        });
+      }
+      if (acts.firstChild) box.appendChild(h('div', { cls: 'act-bar' }, acts, extra, slot));
+      else { box.appendChild(extra); box.appendChild(slot); }
       if (PENDING_MSG && PENDING_MSG.id === String(c.id)) {
         while (PENDING_MSG.node.firstChild) slot.appendChild(PENDING_MSG.node.firstChild);
         PENDING_MSG = null;
@@ -2135,6 +2171,17 @@
 
   ROUTES.menu = function () {
     view.appendChild(h('h1', { text: t('nav_menu') }));
+    // v1.8.9: on a phone the sidebar's foot (name, Pengaturan, ID | EN, dark mode) is this card; the same handlers
+    var lang = function (l) { return h('button', { type: 'button', id: 'menu-lang-' + l, cls: 'small', lang: l, 'aria-pressed': String(LANG === l),
+      onclick: function () { FOCUS_AFTER = 'menu-lang-' + l; switchLang(l); } }, l.toUpperCase()); };
+    var dark = h('input', { id: 'menu-dark', type: 'checkbox', role: 'switch', checked: document.documentElement.getAttribute('data-theme') === 'dark', onchange: toggleTheme });
+    view.appendChild(h('section', { cls: 'menu-me phone-only', 'aria-label': t('my_settings') },
+      h('div', { cls: 'menu-who' }, avatar(ME.id), h('strong', { text: ME.nick || ME.name }),
+        h('button', { type: 'button', id: 'menu-settings', cls: 'small secondary', onclick: openSettings }, icon('gear'), h('span', { text: t('my_settings') }))),
+      h('div', { cls: 'menu-pref' }, h('span', { id: 'menu-lang-h', text: t('lang_label') }),
+        h('div', { cls: 'seg', role: 'group', 'aria-labelledby': 'menu-lang-h' }, lang('id'), lang('en'))),
+      h('label', { cls: 'menu-pref', for: 'menu-dark' }, h('span', { text: t('dark_mode') }), dark)));
+    if (FOCUS_AFTER) { var f = document.getElementById(FOCUS_AFTER); FOCUS_AFTER = ''; if (f) f.focus(); } // the language just pressed
     var m = h('div', { cls: 'menu' });
     moreItems().forEach(function (it) {
       m.appendChild(h('button', { type: 'button', id: 'menu-' + it[0], cls: 'secondary', onclick: function () { go(it[0]); } }, icon(it[0]), h('span', { text: t(it[1]) }),

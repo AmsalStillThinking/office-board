@@ -295,3 +295,55 @@ cause in the owner's case was not measured: their own row could not be read from
   answered for the server itself. No committed check covers the screen side
   (no mutant targets `app.js`); `browser_check.py` has no case for it and, like the whole `server.test.mjs`, was not
   run.
+
+## v1.8.9 (30 Nov 2026): a new phone layout
+
+Asked by the app owner on 30 Nov 2026: "Help me redesign the layout of Smartphone", drawn on a design canvas where they
+picked "A2 and B2" (the denser task row; Tugas baru as a round button), then "Apply this design". Screen files only
+(`index.html`, `app.js`, `style.css`, `i18n.json`); the server is unchanged. Under 900 px only: a computer draws the
+same as v1.8.8.
+
+- Top: a slim navy bar that stays while the page scrolls, with the page's name, today's date and the bell. The name,
+  Pengaturan (the gear's dialog: password, name, Keluar), Bahasa ID | EN and Mode gelap moved to a card at the top of
+  Lainnya. The page heading is still there for a screen reader.
+- Bottom: Papan Saya, Papan Kantor, Lainnya (a director: Pengecualian, Papan Kantor, Papan Saya, Lainnya), 12 px
+  labels, the page you are on in a filled pill, room for a phone's home bar. Tugas baru is a round button above the
+  bar's right end, on Papan Saya, Papan Kantor and Pengecualian only. The page ends with room under its last row, so
+  the button never hides it for good.
+- Task rows (every list): line 1 the urgency (on Papan Kantor also the status) with the date at the right, without the
+  year when it is this year, red or amber and bold when late or due; line 2 the title and "Jenis · notes · PIC & Tim ·
+  dari Pemberi", with the one quick button beside them. Buka is gone on a phone (a tap on the row opens the task, as
+  before); a computer's Aksi column keeps it. Two buttons (Terima and Minta koreksi, Setujui and Tolak) take their own
+  line under the title. Riwayat Tugas keeps "Tenggat:" beside "Ditutup:".
+- Papan Saya: Tugas Saya | Permintaan Saya across the page; the announcement strip one line with Baca at its end; the
+  four counts in one row, each tinted like its badge (colour, word and icon kept).
+- Papan Kantor: Daftar | Kanban | Timeline across the top, search on its own line, the quick filter and PIC & tim side
+  by side; while a filter is on, "N dari M tugas" and Hapus filter under them. Kanban and Timeline still scroll
+  sideways, as before.
+- Task panel: "← Kembali" at the top left (the X on a computer). The facts as label-over-value, two a line (Tenggat,
+  Tim, Alasan and Yang melihat across). The buttons, the form one opens and any refusal sit in a bar at the foot of the
+  screen; Ubah tenggat, Ganti pemilik, Ubah tim, Siapa yang melihat and Batalkan tugas are behind its Lainnya button.
+  Picking one closes the list and puts the focus in its form.
+- Tugas baru: the short fields in pairs (Pemberi | PIC, Judul alone, Tenggat | Jenis, Sumber | Tenggat hukum); a
+  sub-task row's PIC, Tenggat and an X (Hapus) on one line; Buat tugas, and a refusal of it, always at the foot.
+- Lainnya: your card, then the pages as one list with an arrow each and Pengumuman's count.
+- The canvas's open questions, built as drawn or left as they were: the round button is not on Lainnya and the other
+  Lainnya pages; Kanban and Timeline unchanged; both of the Pemberi's buttons kept in a row; the panel's word
+  "Lainnya" kept (the bottom bar is hidden while a panel is open). Say if any should go the other way.
+- New words: `back` (Kembali / Back) and `filter_count` ({a} dari {b} tugas / {a} of {b} tasks). On a computer the task
+  panel's X is now named by a hidden "Tutup panel" text instead of an aria-label: the same name, read the same way.
+- Checks: a browser harness that is NOT in this repository (the session's scratch folder): one hidden headless Chrome
+  against the real screen files, the server answered by the harness with invented people and tasks, 117 of 117. At
+  1280 px, nine pages (Papan Saya both halves, Papan Kantor list and Kanban, Lainnya, a task panel, Tugas baru, a
+  director's Pengecualian, Riwayat Tugas) in Indonesian, English and dark mode draw every element at the same place
+  with the same text as v1.8.8's files (27 pages; a planted 1 px change is caught). At 390 px the layout above was
+  measured, Riwayat Tugas's two dates included: the top
+  bar's height and that it stays, the tabs (3 and 4, labels not cut at 360 in English), the round button above the
+  bar and clear of the last row, the row lines, the two-button line, the toolbar, the count line, the panel's bar at
+  the foot while the panel scrolls, the Lainnya list, a rarer button's form and a refusal on screen, Tugas baru's
+  pairs and foot, Lainnya's card (Pengaturan opens the dialog, Mode gelap on and off, EN keeping the focus on EN), no
+  sideways scroll at 360, 390 and 899, nothing on a white fill in dark mode, and the sidebar back at 900. The
+  dictionary test's own checks were run from a copy of its lines (no database): both languages, same keys and
+  placeholders, with a planted control. `server.test.mjs`, `browser_check.py` and the seat checks were not run; no
+  test changed. Not seen on a real phone.
+- After the update everyone reloads the board once, so the new screen files are loaded.

@@ -398,7 +398,9 @@
   "ann_count_label": "baru",
   "ann_you": "(Anda)",
   "lang_label": "Bahasa",
-  "dark_mode": "Mode gelap"
+  "dark_mode": "Mode gelap",
+  "back": "Kembali",
+  "filter_count": "{a} dari {b} tugas"
  },
  "en": {
   "app_name": "Office Board",
@@ -799,6 +801,8 @@
   "ann_count_label": "new",
   "ann_you": "(you)",
   "lang_label": "Language",
-  "dark_mode": "Dark mode"
+  "dark_mode": "Dark mode",
+  "back": "Back",
+  "filter_count": "{a} of {b} tasks"
  }
 }

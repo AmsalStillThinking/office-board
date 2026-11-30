@@ -137,7 +137,8 @@ password). Hand each one out in person, then DELETE that file. Everyone must cho
 characters) at first sign-in. Since v1.8 people sign in by typing their
 username; a seed person may carry `"username"`, otherwise it is their id in lower case. A director sees and changes
 usernames in Lainnya -> Orang & Pengaturan (CHANGES_v1_8.md). Each person changes their own full name (since v1.8.7)
-and nickname (since v1.8.8) in Pengaturan, the gear beside their name; the role and username stay the director's.
+and nickname (since v1.8.8) in Pengaturan, the gear beside their name (on a phone, since v1.8.9: at the top of
+Lainnya); the role and username stay the director's.
 
 `seed\people.json` holds the real staff names, so it is NOT in git (the repository is public): it exists only on the
 board PC. For a new installation, write it yourself in the shape of `test\fixture\people.json` (fictional people).

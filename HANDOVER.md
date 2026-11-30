@@ -45,6 +45,10 @@
 > tasks and lists, so an empty nickname shows the full name. The role and username stay the director's. A name or
 > nickname an active colleague already goes by is refused there (the director's form is not checked). After the
 > update everyone reloads the board, directors first (an old page's person dialog can put back an old nickname).
+> v1.8.9 (30 Nov 2026): a new phone layout (under 900 px; a computer looks the same). A slim top bar with the page name,
+> the date and the bell; the name, Pengaturan, ID | EN and Mode gelap at the top of Lainnya; 3 tabs at the bottom (a
+> director: 4) and Tugas baru as a round button on Papan Saya, Papan Kantor and Pengecualian; shorter task rows; the
+> task panel's buttons in a bar at the foot of the screen, the rarer ones behind Lainnya. Screen files only.
 
 Prepared 19 Nov 2026 for Amsal, at the director's request: "I want Amsal to improvise this. Please package everything up
 so I can handover to him."
