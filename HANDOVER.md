@@ -41,6 +41,8 @@
 > are no longer asked to choose one.
 > v1.8.7 (28 Nov 2026): everyone changes their own full name in Pengaturan (the gear beside their name). The nickname,
 > role and username stay the director's. A self-rename shows in the directors' change log as "Data orang diubah".
+> v1.8.8 (30 Nov 2026): the nickname too, in the same place. The board shows a nickname instead of the full name on
+> tasks and lists, so an empty nickname shows the full name. The role and username stay the director's.
 
 Prepared 19 Nov 2026 for Amsal, at the director's request: "I want Amsal to improvise this. Please package everything up
 so I can handover to him."

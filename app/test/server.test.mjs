@@ -781,33 +781,47 @@ test('v1.8 a director sets usernames: required, one per person, letters digits .
   assert.deepEqual([change.before.username, change.after.username], ['t03', 'dewi'], 'a username change shows before and after');
 });
 
-test('v1.8.7 a person changes their own full name in Settings, and nothing else', T, async () => {
+test('v1.8.8 a person changes their own full name and nickname in Settings, and nothing else', T, async () => {
   const a = await signedIn({}, [D1, DEWI]);
   const row = (id) => a.db.prepare('SELECT * FROM people WHERE id = ?').get(id);
+  const self = (body) => a.req(DEWI, 'POST', '/api/me/name', body);
   const dewi = row(DEWI), eko = row(EKO);
   const n = a.eventCount();
-  for (const bad of ['', '   ', 12, null]) refusal(await a.req(DEWI, 'POST', '/api/me/name', { name: bad }), 400, 'bad_input');
-  refusal(await a.req(DEWI, 'POST', '/api/me/name', {}), 400, 'bad_input');
+  // a refused name takes no nickname with it
+  for (const bad of ['', '   ', 12, null]) refusal(await self({ name: bad, nick: 'Wiwi' }), 400, 'bad_input');
+  refusal(await self({}), 400, 'bad_input');
   assert.deepEqual(row(DEWI), dewi, 'a refusal changes nothing');
   assert.equal(a.eventCount(), n, 'and logs nothing');
-  // every other field a director's form takes is sent too, and an id: only her own name may move
-  const r = await a.req(DEWI, 'POST', '/api/me/name', { name: '  Dewi Kartika Sari  ', id: EKO, person: EKO, nick: 'Bos', role: 'direktur', keeper: 1, active: 0, username: 'bos' });
+  // every other field a director's form takes is sent too, and an id: only her own name and nickname may move
+  const r = await self({ name: '  Dewi Kartika Sari  ', nick: '  Wiwi  ', id: EKO, person: EKO, role: 'direktur', keeper: 1, active: 0, username: 'bos' });
   assert.equal(r.status, 200, r.text);
-  assert.equal(r.json.name, 'Dewi Kartika Sari', 'trimmed');
-  assert.deepEqual(row(DEWI), { ...dewi, name: 'Dewi Kartika Sari' }, 'only her name moved');
+  assert.deepEqual([r.json.name, r.json.nick], ['Dewi Kartika Sari', 'Wiwi'], 'both trimmed');
+  assert.deepEqual(row(DEWI), { ...dewi, name: 'Dewi Kartika Sari', nick: 'Wiwi' }, 'only her name and nickname moved');
   assert.deepEqual(row(EKO), eko, 'nobody else changed');
-  assert.equal((await a.req(D1, 'GET', '/api/me')).json.people.find((p) => p.id === DEWI).name, 'Dewi Kartika Sari', 'the others see the new name');
+  const seen = (await a.req(D1, 'GET', '/api/me')).json.people.find((p) => p.id === DEWI);
+  assert.deepEqual([seen.name, seen.nick], ['Dewi Kartika Sari', 'Wiwi'], 'the others see the new name and nickname');
   const ev = (await a.req(D1, 'GET', '/api/admin-events')).json.events[0];
   assert.deepEqual([ev.kind, ev.actor, ev.subject], ['person', DEWI, DEWI], 'in the directors\' change log, made by her');
   assert.equal(a.eventCount(), n + 1);
-  assert.equal((await a.req(DEWI, 'POST', '/api/me/name', { name: 'Dewi Kartika Sari' })).status, 200, 'saving it unchanged is no refusal');
+  assert.equal((await self({ name: 'Dewi Kartika Sari', nick: 'Wiwi' })).status, 200, 'saving both unchanged is no refusal');
   assert.equal(a.eventCount(), n + 1, 'and logs nothing');
-  assert.equal((await a.req(DEWI, 'POST', '/api/me/name', { name: 'x'.repeat(150) })).json.name.length, 100, 'cut at 100, as the director\'s form is');
+  // a page from before v1.8.8 sends the name alone: her nickname stays
+  const old = await self({ name: 'Dewi K. Sari' });
+  assert.deepEqual([old.json.name, old.json.nick], ['Dewi K. Sari', 'Wiwi'], 'a name alone keeps the nickname');
+  assert.equal(row(DEWI).nick, 'Wiwi');
+  assert.equal(a.eventCount(), n + 2);
+  // the nickname alone changes: an empty one clears it, so the board shows her full name; that is logged too
+  const cleared = await self({ name: 'Dewi K. Sari', nick: '   ' });
+  assert.equal(cleared.json.nick, '', 'an empty nickname clears it');
+  assert.equal(row(DEWI).nick, '');
+  assert.equal(a.eventCount(), n + 3, 'a nickname-only change is logged');
+  assert.equal((await self({ name: 'x'.repeat(150), nick: 'y'.repeat(60) })).json.name.length, 100, 'cut at 100, as the director\'s form is');
+  assert.equal(row(DEWI).nick, 'y'.repeat(40), 'the nickname is cut at 40, as the director\'s form is');
   // a temporary password must be replaced first, as for every other write
   const g = await a.signIn(GITA);
   a.sessions.set(GITA, g.headers.get('set-cookie').split(';')[0]);
-  refusal(await a.req(GITA, 'POST', '/api/me/name', { name: 'Gita M' }), 403, 'must_change_pin');
-  assert.equal(row(GITA).name, 'Gita Maharani');
+  refusal(await a.req(GITA, 'POST', '/api/me/name', { name: 'Gita M', nick: 'Gi' }), 403, 'must_change_pin');
+  assert.deepEqual([row(GITA).name, row(GITA).nick], ['Gita Maharani', '']);
 });
 
 test('v1.8 a seed may give usernames; a bad or repeated one stops the first start', T, async () => {

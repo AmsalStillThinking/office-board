@@ -440,19 +440,22 @@ export function createApp(opts) {
     send(ctx.res, 200, { ok: true });
   }, 'pinchange');
 
-  // v1.8.7: a person changes their own full name in Settings (owner, 28 Nov 2026). Only the name, only their own row:
-  // the nickname, role, username and active stay the director's (POST /api/people/:id). Logged as a director's change
-  // is, so the directors see it in the change log; the name is not checked against anyone else's.
+  // v1.8.7: a person changes their own full name in Settings (owner, 28 Nov 2026). v1.8.8 (owner, 30 Nov 2026): and
+  // their own nickname, which the board shows instead of the full name wherever it names someone; an empty one clears
+  // it, so the full name shows. A page from before v1.8.8 sends no nick, and the nickname then stays. Only their own row:
+  // the role, username and active stay the director's (POST /api/people/:id). Logged as a director's change is, so the
+  // directors see it in the change log; neither name is checked against anyone else's.
   add('POST', '/api/me/name', async (ctx) => {
     const body = await readJson(ctx);
     const me = ctx.me;
     const name = str(body.name, 100);
     if (!name) refuse(400, 'bad_input');
-    if (name !== me.name) tx(() => {
-      q('UPDATE people SET name = ? WHERE id = ?').run(name, me.id);
-      writeEvent(null, me.id, 'person', { person: me.id, before: { ...pubPerson(me), username: me.username }, after: { ...pubPerson({ ...me, name }), username: me.username } });
+    const nick = body.nick === undefined ? me.nick : str(body.nick, 40);
+    if (name !== me.name || nick !== me.nick) tx(() => {
+      q('UPDATE people SET name = ?, nick = ? WHERE id = ?').run(name, nick, me.id);
+      writeEvent(null, me.id, 'person', { person: me.id, before: { ...pubPerson(me), username: me.username }, after: { ...pubPerson({ ...me, name, nick }), username: me.username } });
     });
-    send(ctx.res, 200, { name });
+    send(ctx.res, 200, { name, nick });
   });
 
   add('GET', '/api/me', (ctx) => {

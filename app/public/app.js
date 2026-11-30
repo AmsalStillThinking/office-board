@@ -591,8 +591,8 @@
   }
   // v1.3: Settings beside the name opens this dialog over the page (no route of its own). It lives in #layer, so
   // dropLayer() (sign-out, a 401) takes it away, and it removes itself on close, so render() never takes it for a task panel.
-  // v1.8.7: the password form, then the person's own full name, then Keluar. The focus still lands on the old password,
-  // so a password typed out of habit never goes into the name, which everyone sees.
+  // v1.8.7: the password form, then the person's own full name (v1.8.8: and nickname), then Keluar. The focus still lands
+  // on the old password, so a password typed out of habit never goes into a name, which everyone sees.
   function openSettings() {
     var renamed = false;
     var dlg = h('dialog', { id: 'settings-dlg', cls: 'dlg', 'aria-labelledby': 'settings-h', onclose: function () {
@@ -601,22 +601,26 @@
     } },
       h('div', { cls: 'dr-head' }, h('h1', { id: 'settings-h', cls: 'dr-title', text: t('my_settings') }),
         h('button', { type: 'button', id: 'settings-close', cls: 'icon-btn secondary', 'aria-label': t('close'), onclick: function () { dlg.close(); } }, icon('close'))),
-      h('div', { cls: 'dr-body' }, pinForm(false), nameForm(function () { renamed = true; }),
+      // v1.8.8: an answer that lands after the dialog was closed (a slow line) redraws the page itself
+      h('div', { cls: 'dr-body' }, pinForm(false), nameForm(function () { renamed = true; if (!dlg.isConnected && ME) render(); }),
         h('div', { cls: 'row dlg-out' }, h('button', { type: 'button', id: 'settings-logout', cls: 'secondary', text: t('logout'), onclick: signOut }))));
     layer.appendChild(dlg);
     dlg.showModal();
     document.getElementById('old-pin').focus();
   }
-  // v1.8.7: the person's own full name (the nickname, role and username stay the director's, in Orang & Pengaturan)
+  // v1.8.7: the person's own full name; v1.8.8: and nickname, which the board shows instead of the full name (the role
+  // and username stay the director's, in Orang & Pengaturan)
   function nameForm(onSaved) {
     var msg = h('div', { cls: 'msg' });
     var inp = h('input', { id: 'my-name', type: 'text', maxlength: '100', autocomplete: 'name', required: true, value: ME.name });
+    var nick = h('input', { id: 'my-nick', type: 'text', maxlength: '40', autocomplete: 'nickname', 'aria-describedby': 'my-nick-help', value: ME.nick || '' });
     return h('form', { id: 'name-form', onsubmit: function (ev) {
       ev.preventDefault();
-      api('POST', '/api/me/name', { name: inp.value }).then(function (r) {
+      api('POST', '/api/me/name', { name: inp.value, nick: nick.value }).then(function (r) {
         if (!r.ok) return showErr(msg, r);
         ME.name = inp.value = r.data.name; // in place: api() drops answers once ME is another object
-        PEOPLE.forEach(function (p) { if (p.id === ME.id) p.name = r.data.name; });
+        ME.nick = nick.value = r.data.nick;
+        PEOPLE.forEach(function (p) { if (p.id === ME.id) { p.name = r.data.name; p.nick = r.data.nick; } });
         setChrome();
         onSaved();
         showOk(msg, t('saved'));
@@ -624,6 +628,8 @@
     } },
       h('h2', { text: t('my_name') }),
       h('label', { for: 'my-name', text: t('full_name') }), inp,
+      h('label', { for: 'my-nick', text: t('p_nick') }), nick,
+      h('p', { cls: 'muted fhelp', id: 'my-nick-help', text: t('nick_help') }),
       h('div', { cls: 'row' }, h('button', { type: 'submit', id: 'name-save', text: t('save_name') })),
       msg);
   }
