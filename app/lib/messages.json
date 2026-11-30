@@ -26,6 +26,8 @@
  "pin_same": {"id":"Kata sandi baru harus berbeda dari kata sandi yang sekarang.","en":"The new password must differ from the current one."},
  "username_bad": {"id":"Nama pengguna: 1 sampai 40 huruf, angka, titik (.), garis bawah (_) atau tanda hubung (-), tanpa spasi.","en":"Username: 1 to 40 letters, digits, dots (.), underscores (_) or hyphens (-), no spaces."},
  "username_taken": {"id":"Nama pengguna itu sudah dipakai orang lain.","en":"That username is already taken by someone else."},
+ "name_taken": {"id":"Nama itu sudah dipakai rekan lain, sebagai nama atau panggilan. Pilih nama lain.","en":"A colleague already goes by that name, as a name or a nickname. Choose another."},
+ "nick_taken": {"id":"Panggilan itu sudah dipakai rekan lain, sebagai nama atau panggilan. Pilih yang lain.","en":"A colleague already goes by that nickname, as a name or a nickname. Choose another."},
  "own_proof": {"id":"Bukti Anda sendiri diperiksa orang lain: Pemberi tugas atau Direktur lain.","en":"Your own proof is checked by someone else: the requester or another director."},
  "need_new_proof": {"id":"Setelah diminta koreksi, tambahkan bukti baru dulu (komentar atau file).","en":"After a correction request, add new proof first (a comment or a file)."},
  "has_routines": {"id":"Orang ini pemilik {n} rutin aktif. Ganti pemilik rutin itu dulu.","en":"This person owns {n} active routine(s). Give those routines a new owner first."},

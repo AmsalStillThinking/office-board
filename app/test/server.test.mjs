@@ -842,6 +842,37 @@ test('v1.8.8 a person changes their own full name and nickname in Settings, and 
   assert.deepEqual([row(GITA).name, row(GITA).nick], ['Gita Maharani', '']);
 });
 
+test('v1.8.8 Settings refuses a name or nickname an active colleague goes by', T, async () => {
+  const a = await signedIn({}, [D1, DEWI]);
+  const row = (id) => a.db.prepare('SELECT * FROM people WHERE id = ?').get(id);
+  const self = (body) => a.req(DEWI, 'POST', '/api/me/name', body);
+  const dewi = row(DEWI);
+  // a colleague's full name, in another case and with extra spaces, as a nickname or as a name
+  refusal(await self({ nick: '  eko   SAPUTRO ' }), 409, 'nick_taken');
+  refusal(await self({ name: 'Bagas  Pratama' }), 409, 'name_taken');
+  // a colleague's nickname, as a nickname or as a name
+  assert.equal((await a.req(D1, 'POST', '/api/people/' + EKO, { nick: 'Koko' })).status, 200);
+  const n = a.eventCount();
+  refusal(await self({ nick: 'KOKO' }), 409, 'nick_taken');
+  refusal(await self({ name: 'koko', nick: 'Wiwi' }), 409, 'name_taken');
+  assert.deepEqual(row(DEWI), dewi, 'a refusal changes nothing, the other field included');
+  assert.equal(a.eventCount(), n, 'and logs nothing');
+  // her own full name as her nickname is no colleague's, and a name nobody goes by is free
+  assert.equal((await self({ nick: 'dewi kartika' })).status, 200, 'her own name is not taken from her');
+  assert.equal((await self({ name: 'Dewi Kartika Sari', nick: 'Wiwi' })).status, 200);
+  // a colleague who has left holds no name
+  assert.equal((await a.req(D1, 'POST', '/api/people/' + GITA, { active: false })).status, 200);
+  const r = await self({ nick: 'Gita Maharani' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(row(DEWI).nick, 'Gita Maharani');
+  // only what changes is checked: a name a director gave that a colleague also has stays while the nickname changes,
+  // and the director's form is not checked at all
+  assert.equal((await a.req(D1, 'POST', '/api/people/' + DEWI, { name: 'Fajar Nugroho' })).status, 200, 'the director\'s form is not checked');
+  const k = await self({ name: 'Fajar Nugroho', nick: 'Wiwi' });
+  assert.equal(k.status, 200, k.text);
+  assert.deepEqual([row(DEWI).name, row(DEWI).nick], ['Fajar Nugroho', 'Wiwi']);
+});
+
 test('v1.8 a seed may give usernames; a bad or repeated one stops the first start', T, async () => {
   const { createApp } = await import(pathToFileURL(path.join(APP_DIR, 'server.mjs')).href);
   const seed = freshDir('seed_u', { db: false });

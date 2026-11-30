@@ -48,6 +48,7 @@ const V18_OLDPIN = 'v1.8 a secret below today\'s rule signs in once, and must th
 const V18_USERS = 'v1.8 a director sets usernames: required, one per person, letters digits . _ -';
 const V182 = 'v1.8.2 --https: Secure cookies, HSTS, and plain http sent to https before any page';
 const V188 = 'v1.8.8 a person changes their own full name and nickname in Settings, and nothing else';
+const V188_TAKEN = 'v1.8.8 Settings refuses a name or nickname an active colleague goes by';
 const V15_TESTS = path.join(HERE, 'v15.test.mjs');
 const V1 = 'V1 a comment is proof: Kirim bukti needs no file, and after a correction a new comment counts';
 const V2 = 'V2 a to-do has a title and an optional description';
@@ -148,6 +149,21 @@ const MUTANTS = [
     edits: [["writeEvent(null, me.id, 'person', { person: me.id, before:", "if (false) writeEvent(null, me.id, 'person', { person: me.id, before:"]] },
   { name: 'self_name_before_password', file: 'server.mjs', test: SERVER_TESTS, check: V188,
     edits: [['send(ctx.res, 200, { name, nick });' + NL + '  });', 'send(ctx.res, 200, { name, nick });' + NL + "  }, 'pinchange');"]] },
+  // v1.8.8: a name or nickname an active colleague goes by is refused in Settings
+  { name: 'taken_nick_unchecked', file: 'server.mjs', test: SERVER_TESTS, check: V188_TAKEN,
+    edits: [["if (nick && nick !== me.nick && taken.has(key(nick))) refuse(409, 'nick_taken');", '/* planted: no nickname clash check */']] },
+  { name: 'taken_name_unchecked', file: 'server.mjs', test: SERVER_TESTS, check: V188_TAKEN,
+    edits: [["if (name !== me.name && taken.has(key(name))) refuse(409, 'name_taken');", '/* planted: no name clash check */']] },
+  { name: 'taken_case_sensitive', file: 'server.mjs', test: SERVER_TESTS, check: V188_TAKEN,
+    edits: [[".replace(/\\s+/g, ' ').toLowerCase();" + NL + '    const taken', ".replace(/\\s+/g, ' ');" + NL + '    const taken']] },
+  { name: 'taken_counts_who_left', file: 'server.mjs', test: SERVER_TESTS, check: V188_TAKEN,
+    edits: [["SELECT name, nick FROM people WHERE active = 1 AND id <> ?", "SELECT name, nick FROM people WHERE id <> ?"]] },
+  { name: 'taken_counts_herself', file: 'server.mjs', test: SERVER_TESTS, check: V188_TAKEN,
+    edits: [["AND id <> ?').all(me.id)", "AND id <> ?').all('')"]] },
+  { name: 'taken_ignores_nicknames', file: 'server.mjs', test: SERVER_TESTS, check: V188_TAKEN,
+    edits: [['      if (p.nick) taken.add(key(p.nick));', '      /* planted: colleagues\' nicknames not counted */']] },
+  { name: 'taken_checks_unchanged', file: 'server.mjs', test: SERVER_TESTS, check: V188_TAKEN,
+    edits: [["if (name !== me.name && taken.has(key(name)))", "if (taken.has(key(name)))"]] },
   { name: 'load_no_usernames', file: path.join('tools', 'load-db.mjs'), test: PG_TESTS, check: PG1,
     edits: [['  db.exec(FILL_USERNAMES); // v1.8', '  // planted: no usernames filled']] },
   { name: 'https_cookie_not_secure', file: 'server.mjs', test: SERVER_TESTS, check: V182,

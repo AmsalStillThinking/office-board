@@ -245,9 +245,16 @@ cause in the owner's case was not measured: their own row could not be read from
 - A change of either is written to the change log as before: the line reads "Data orang diubah" with the person as
   both the one who did it and the one it was done to, named by their nickname of today (or full name if none); the
   nickname and name before and after are only in the log's database row. Saving both unchanged logs nothing.
-- Nothing checks a nickname against anyone else's, as for the name since v1.8.7, and the change log cannot show it
-  plainly: a person who takes a colleague's nickname reads there as that colleague changing their own data. Refusing a
-  nickname or name an active colleague already has, or showing "old -> new" in the log, is the owner's call.
+- A name or nickname another person goes by is refused in Settings. Asked "Should the board refuse a nickname or name
+  that a colleague already uses?", the owner answered "Yes" (30 Nov 2026). The change log could not have shown such a
+  case plainly: a person who took a colleague's nickname read there as that colleague changing their own data. So a
+  name or nickname that changes in Settings is refused (409 `name_taken` / `nick_taken`, "... sudah dipakai rekan lain,
+  sebagai nama atau panggilan") when an active colleague already goes by it as a full name or a nickname, compared
+  without case or extra spaces. Their own full name as their nickname is fine, a colleague who has left holds no name,
+  and only what changes is checked, so a name a director gave stays while the nickname changes. The director's form
+  in Orang & Pengaturan is not checked: a director may have two staff of one name and tell them apart by nickname.
+  The check runs before the write, not under a lock: two people taking the same new name in the same instant both
+  pass. Showing "old -> new" in the change log is still open.
 - Fixed with it (in v1.8.7 too): "Simpan nama" pressed and the dialog closed before the answer was back (a slow line)
   left the page under it showing the old name until a reload, while the name beside the gear changed. The answer now
   redraws the page itself when the dialog is already gone and nothing else is open over the page. If something else
@@ -262,12 +269,18 @@ cause in the owner's case was not measured: their own row could not be read from
   which replaces the v1.8.7 one: every field of the director's form plus another person's id, a refused name taking no
   nickname, `{}` changing nothing, a name alone keeping the nickname, the emptied box `nick: ''` alone clearing it and
   keeping the name, spaces clearing it, the nickname before and after in the stored row, the cuts at 100 and 40, a
-  director's save without name and nickname keeping both) and the dictionary test, run by name: 2 of 2. Mutants, run
-  by name: 13 of 13 caught, the control passed, RESULT: PASS (`self_nick_ignored`, `self_nick_old_page_clears`,
+  director's save without name and nickname keeping both), a second one (`v1.8.8 Settings refuses a name or nickname
+  an active colleague goes by`: a colleague's full name in another case and spacing, a colleague's nickname as a name
+  and as a nickname, nothing written or logged on a refusal, her own name as her nickname, a colleague who left, a
+  director-given duplicate name kept while the nickname changes) and the dictionary test, run by name: 3 of 3. Mutants,
+  run by name: 20 of 20 caught, both controls passed, RESULT: PASS (`self_nick_ignored`, `self_nick_old_page_clears`,
   `self_nick_uncut`, `self_name_required_again`, `self_nick_falsy_keeps`, `self_nick_after_unlogged`,
-  `dir_drops_omitted_nick`, `dir_requires_name`, `self_nick_change_unsaved`, and v1.8.7's four on the new lines:
-  `self_name_other_row`, `self_name_blank`, `self_name_unlogged`, `self_name_before_password`); `self_name_takes_nick`
-  is gone, taking the nickname is now the rule. The screen side was checked with a browser harness that is NOT in this
+  `dir_drops_omitted_nick`, `dir_requires_name`, `self_nick_change_unsaved`, v1.8.7's four on the new lines:
+  `self_name_other_row`, `self_name_blank`, `self_name_unlogged`, `self_name_before_password`, and for the clash rule
+  `taken_nick_unchecked`, `taken_name_unchecked`, `taken_case_sensitive`, `taken_counts_who_left`,
+  `taken_counts_herself`, `taken_ignores_nicknames`, `taken_checks_unchanged`); `self_name_takes_nick` is gone, taking
+  the nickname is now the rule. The clash refusal reaches the screen through the dialog's existing error line; that
+  display was not driven in the browser. The screen side was checked with a browser harness that is NOT in this
   repository (it lived in the session's scratch folder): one headless Chrome against the real `app.js`, `style.css` and
   `i18n.json`, the server answered by the harness, 58 of 58. Among them: the task row naming the person by the new
   nickname and, once it is emptied, by the full name with no reload; a full-name save after a director's newer nickname

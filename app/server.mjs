@@ -446,13 +446,25 @@ export function createApp(opts) {
   // changed in the form, so a value it loaded before a director's newer edit is never written back (a page from before
   // v1.8.8 sends the name alone).
   // Only their own row: the role, username and active stay the director's (POST /api/people/:id). Logged as a director's
-  // change is; neither name is checked against anyone else's.
+  // change is. Owner, 30 Nov 2026 ("Yes" to refusing it): a name or nickname that changes here may not be one an active
+  // colleague already goes by, as a full name or a nickname, compared without case or extra spaces, so nobody takes
+  // another person's name on the board. Only what changes is checked (a name a director gave stays), and the director's
+  // form is not checked: a director may have two staff of one name.
+  // ponytail: checked before the write, not under a lock; two people taking one new name in the same instant both pass.
   add('POST', '/api/me/name', async (ctx) => {
     const body = await readJson(ctx);
     const me = ctx.me;
     const name = body.name === undefined ? me.name : str(body.name, 100);
     if (!name) refuse(400, 'bad_input');
     const nick = body.nick === undefined ? me.nick : str(body.nick, 40);
+    const key = (s) => String(s).trim().replace(/\s+/g, ' ').toLowerCase();
+    const taken = new Set();
+    for (const p of q('SELECT name, nick FROM people WHERE active = 1 AND id <> ?').all(me.id)) {
+      taken.add(key(p.name));
+      if (p.nick) taken.add(key(p.nick));
+    }
+    if (name !== me.name && taken.has(key(name))) refuse(409, 'name_taken');
+    if (nick && nick !== me.nick && taken.has(key(nick))) refuse(409, 'nick_taken');
     if (name !== me.name || nick !== me.nick) tx(() => {
       q('UPDATE people SET name = ?, nick = ? WHERE id = ?').run(name, nick, me.id);
       writeEvent(null, me.id, 'person', { person: me.id, before: { ...pubPerson(me), username: me.username }, after: { ...pubPerson({ ...me, name, nick }), username: me.username } });
