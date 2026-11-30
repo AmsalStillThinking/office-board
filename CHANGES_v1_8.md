@@ -365,3 +365,17 @@ same as v1.8.8.
   Nothing here was tried on a real phone, and no on-screen keyboard was opened over the bar or over Buat tugas: try
   Tunda in a task and Tugas baru on a phone before the shop gets it.
 - After the update everyone reloads the board once, so the new screen files are loaded.
+
+## v1.8.10 (30 Nov 2026): the phone's top bar shows your full name
+
+Asked by the app owner on 30 Nov 2026, over a screenshot of the phone's top bar: change "Papan Saya" beside the icon
+to the full name. Asked where the page's name should go then, they picked "No page name".
+
+- On a phone the top bar shows the signed-in person's full name (not the nickname) above "Hari ini: <date>", on every
+  page. A long name stays on one line, cut with "...", and the bar stays 56 px. While the first password is being
+  changed it shows the app's name, as before.
+- No page name is drawn on a phone any more: the bottom bar's highlighted tab says where you are. Pages under Lainnya
+  (To-Do List, Pengumuman, Riwayat Tugas, ...) show no title; each page's heading is still there for a screen reader.
+- A computer is unchanged (the name sits at the foot of the sidebar, as before).
+- Checked with the same harness as v1.8.9 (outside the repository): the full name and the date in the top bar, a long
+  name on one line, cut, clear of the bell; the page name drawn nowhere; the desktop pages still drawn as v1.8.8's.

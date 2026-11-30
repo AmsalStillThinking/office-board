@@ -49,6 +49,8 @@
 > the date and the bell; the name, Pengaturan, ID | EN and Mode gelap at the top of Lainnya; 3 tabs at the bottom (a
 > director: 4) and Tugas baru as a round button on Papan Saya, Papan Kantor and Pengecualian; shorter task rows; the
 > task panel's buttons in a bar at the foot of the screen, the rarer ones behind Lainnya. Screen files only.
+> v1.8.10 (30 Nov 2026): the phone's top bar shows the signed-in person's full name instead of the page name; no page
+> name is drawn on a phone (the highlighted bottom tab says where you are).
 
 Prepared 19 Nov 2026 for Amsal, at the director's request: "I want Amsal to improvise this. Please package everything up
 so I can handover to him."

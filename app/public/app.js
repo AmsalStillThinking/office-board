@@ -333,12 +333,13 @@
     notifCount(bell.hidden ? 0 : NOTIF_NEW);
     nav.hidden = more.hidden = !ME || !!ME.must_change_pin;
     document.body.classList.toggle('signed-out', nav.hidden); // sign-in and the first PIN change: a card, no sidebar
-    // v1.8.9: the phone's top bar names the page (under a task panel or Tugas baru: the page under it); body's data-page
-    // tells style.css on which pages the round Tugas baru button shows
+    // v1.8.10: the phone's top bar shows who is signed in, by full name (the owner's ask; the page is the bottom bar's
+    // highlighted tab). body's data-page (under a task panel or Tugas baru: the page under it) tells style.css on which
+    // pages the round Tugas baru button shows
     var page = nav.hidden ? '' : currentRoute().name;
     if (page === 'card' || page === 'new') page = LAST ? LAST.name : home();
     if (page === 'req') page = 'my'; // the old address of Permintaan Saya, on its way to #my/req
-    document.getElementById('page-name').textContent = page ? t({ my: 'nav_my', office: 'nav_office', menu: 'nav_menu' }[page] || page) : t('app_name');
+    document.getElementById('top-name').textContent = page ? ME.name : t('app_name');
     document.body.setAttribute('data-page', page);
     if (!ME) { dropLayer(); return; }
     if (ME.must_change_pin) return;

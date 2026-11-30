@@ -43,7 +43,7 @@ label.check { display: flex; gap: 10px; align-items: center; font-weight: 400; m
 .brand-mark { width: 34px; height: 34px; border-radius: 9px; background: #1d7a3a; /* v1.8.5 green, both themes (white 5.4:1) */ display: grid; place-items: center; flex: 0 0 auto; }
 .brand-mark svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
 #app-name { font-weight: 700; font-size: 16px; line-height: 1.2; }
-.top-txt { display: none; } /* v1.8.9: the page name and today, in the phone's top bar only */
+.top-txt { display: none; } /* v1.8.9: the name and today, in the phone's top bar only */
 /* v1.7.24: the bell at the right of the app's name (the sidebar's top; the phone's top bar), its count a red dot-badge */
 .notif-btn { position: relative; margin-left: auto; flex: 0 0 auto; width: 40px; min-width: 40px; min-height: 40px; padding: 0; border: 0;
   border-radius: 10px; background: transparent; color: #f9f7f7; display: grid; place-items: center; }
@@ -395,9 +395,9 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
 }
 
 /* ------------------------------------------------------------------ phone and small tablet
-   v1.8.9: the owner's phone design (canvas, 30 Nov 2026). A slim top bar that stays (page name, today, the bell); the
-   name, Pengaturan, ID | EN and dark mode are at the top of Lainnya; a bottom bar of 3 tabs (a director: 4) and Tugas
-   baru as a round button on the task pages; dense task rows. 900 px and up is unchanged. */
+   v1.8.9: the owner's phone design (canvas, 30 Nov 2026). A slim top bar that stays (v1.8.10: your full name, today,
+   the bell); Pengaturan, ID | EN and dark mode are at the top of Lainnya; a bottom bar of 3 tabs (a director: 4) and
+   Tugas baru as a round button on the task pages; dense task rows. 900 px and up is unchanged. */
 @media (max-width: 899px) {
   html { scroll-padding: 68px 0 150px; } /* a focused field is never left under the top bar or the bottom bar */
   #shell { flex-direction: column; }
@@ -406,7 +406,7 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   .brand-mark { width: 30px; height: 30px; border-radius: 8px; }
   #app-name, #me-box { display: none; }
   .top-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-  #page-name { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+  #top-name { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a long name: one line, cut with ... */
   #top-date { font-size: 12px; color: #b9c6dd; }
   #top-date:empty { display: none; }
   .notif-btn { width: 44px; min-width: 44px; min-height: 44px; }
@@ -431,7 +431,7 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   body:not([data-page=my]):not([data-page=office]):not([data-page=exc]) #nav #nav-new { display: none; } /* the task pages only */
   #view { padding: 12px 16px 168px; } /* the bar (69 px), the round button (56 px) and room, so the last row is never under them */
   #view > h1, #view > .page-head > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
-    white-space: nowrap; margin: -1px; padding: 0; } /* the top bar names the page; the heading stays for a screen reader */
+    white-space: nowrap; margin: -1px; padding: 0; } /* no page name drawn (the owner's pick): the bottom bar's tab says where you are; the heading stays for a screen reader */
   .page-head { justify-content: flex-end; margin: 0 0 12px; }
   .signin-card { margin-top: 12px; padding: 20px 18px 22px; }
   /* Papan Saya: the toggle across the page; the four counts in one row, each tinted like its badge */
