@@ -337,6 +337,7 @@
     // tells style.css on which pages the round Tugas baru button shows
     var page = nav.hidden ? '' : currentRoute().name;
     if (page === 'card' || page === 'new') page = LAST ? LAST.name : home();
+    if (page === 'req') page = 'my'; // the old address of Permintaan Saya, on its way to #my/req
     document.getElementById('page-name').textContent = page ? t({ my: 'nav_my', office: 'nav_office', menu: 'nav_menu' }[page] || page) : t('app_name');
     document.body.setAttribute('data-page', page);
     if (!ME) { dropLayer(); return; }
@@ -612,7 +613,10 @@
     var renamed = false;
     var dlg = h('dialog', { id: 'settings-dlg', cls: 'dlg', 'aria-labelledby': 'settings-h', onclose: function () {
       if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
-      if (renamed && ME) render(); // the page under it shows the new name (render() would have taken the dialog away)
+      if (renamed && ME) { // the page under it shows the new name (render() would have taken the dialog away)
+        if (document.activeElement && document.activeElement.id === 'menu-settings') FOCUS_AFTER = 'menu-settings'; // v1.8.9: Lainnya's button is redrawn
+        render();
+      }
     } },
       h('div', { cls: 'dr-head' }, h('h1', { id: 'settings-h', cls: 'dr-title', text: t('my_settings') }),
         h('button', { type: 'button', id: 'settings-close', cls: 'icon-btn secondary', 'aria-label': t('close'), onclick: function () { dlg.close(); } }, icon('close'))),
@@ -1503,19 +1507,27 @@
       if (can.reject) acts.appendChild(h('button', { type: 'button', id: 'd-reject', cls: 'secondary', text: t(rejectKey), onclick: function () { rejectForm(c, slot, extra, rejectKey); } }));
       // v1.8.9: on a phone the buttons, the form one opens and its messages are one bar at the foot of the screen
       // (.act-bar); a desktop shows them where they always were. A rarer button picked from the phone's Lainnya closes
-      // the list, so it is hidden: the focus goes to the form it opened
+      // the list, so it is hidden: the focus goes to the form it opened (its first field: Ubah tim starts with the chips'
+      // remove buttons). Lainnya sits before the list in the page, so the keys and a screen reader reach it next;
+      // Escape closes the list before it closes the panel.
       if (acts.querySelector('.act-more')) {
+        var closeMore = function () { acts.classList.remove('open'); moreBtn.setAttribute('aria-expanded', 'false'); };
         var moreBtn = h('button', { type: 'button', id: 'd-more', cls: 'secondary phone-only', 'aria-expanded': 'false', text: t('nav_menu'), onclick: function () {
           moreBtn.setAttribute('aria-expanded', String(acts.classList.toggle('open')));
         } });
-        acts.appendChild(moreBtn);
+        acts.insertBefore(moreBtn, acts.querySelector('.act-more'));
         acts.addEventListener('click', function (ev) {
           var b = ev.target.closest('.act-more');
           if (!b) return;
-          acts.classList.remove('open');
-          moreBtn.setAttribute('aria-expanded', 'false');
-          var f = extra.querySelector('input, select, textarea, button');
+          closeMore();
+          var f = extra.querySelector('input, select, textarea');
           if (!b.offsetParent && f) f.focus();
+        });
+        acts.addEventListener('keydown', function (ev) {
+          if (ev.key !== 'Escape' || !acts.classList.contains('open')) return;
+          ev.stopPropagation();
+          closeMore();
+          moreBtn.focus();
         });
       }
       if (acts.firstChild) box.appendChild(h('div', { cls: 'act-bar' }, acts, extra, slot));
@@ -2173,7 +2185,7 @@
     view.appendChild(h('h1', { text: t('nav_menu') }));
     // v1.8.9: on a phone the sidebar's foot (name, Pengaturan, ID | EN, dark mode) is this card; the same handlers
     var lang = function (l) { return h('button', { type: 'button', id: 'menu-lang-' + l, cls: 'small', lang: l, 'aria-pressed': String(LANG === l),
-      onclick: function () { FOCUS_AFTER = 'menu-lang-' + l; switchLang(l); } }, l.toUpperCase()); };
+      onclick: function () { if (l !== LANG) { FOCUS_AFTER = 'menu-lang-' + l; switchLang(l); } } }, l.toUpperCase()); };
     var dark = h('input', { id: 'menu-dark', type: 'checkbox', role: 'switch', checked: document.documentElement.getAttribute('data-theme') === 'dark', onchange: toggleTheme });
     view.appendChild(h('section', { cls: 'menu-me phone-only', 'aria-label': t('my_settings') },
       h('div', { cls: 'menu-who' }, avatar(ME.id), h('strong', { text: ME.nick || ME.name }),

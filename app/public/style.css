@@ -328,6 +328,7 @@ fieldset.ppick legend { font-weight: 600; padding: 0 4px; }
    move with a frozen cell, so its line under it is a shadow */
 .table-wrap thead th { position: sticky; top: 0; z-index: 1; box-shadow: inset 0 -1px var(--line); }
 @media print { .tlist-scroll, .table-wrap { max-height: none; overflow: visible; } } /* a printed table is whole, as before */
+@media print and (max-width: 899px) { #nav #nav-new { display: none !important; } } /* v1.8.9: a narrow printout uses the phone layout; the round button would sit on every page */
 table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--panel); }
 th, td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; }
 th { background: var(--bg); font-weight: 600; }
@@ -420,6 +421,7 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   #nav button.on { background: transparent; color: var(--ink); font-weight: 700; }
   #nav button.on .ic { background: var(--tint); }
   #nav #nav-menu { display: flex; }
+  #nav :focus-visible { outline-color: var(--accent); } /* the sidebar's light ring is invisible on the white bar */
   /* Tugas baru: out of the bar (a fixed child is no grid item), a round button over its right end */
   #nav #nav-new { position: fixed; right: 16px; bottom: calc(85px + env(safe-area-inset-bottom, 0px)); z-index: 7; flex-direction: row; gap: 8px;
     min-height: 56px; padding: 0 20px 0 16px; border-radius: 18px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 700;
@@ -487,7 +489,7 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   #card-detail .dr-head { padding-left: 8px; }
   #card-detail #drawer-close { order: -1; width: auto; margin-left: 0; padding: 0 12px 0 6px; gap: 6px; border: 0; background: none; color: var(--ink); font-size: 15px; }
   #card-detail .dr-head > .tag { margin-left: auto; }
-  #card-detail .dr-body { padding-bottom: 110px; }
+  #card-detail .dr-body { padding-bottom: 150px; scroll-padding-bottom: 150px; } /* the bar, two rows at 320 px (133); a focused field is not left under it */
   #card-detail .dr-body > .table-wrap { max-height: none; overflow: visible; }
   .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
   .facts tr { display: flex; flex-direction: column; min-width: 0; }
@@ -510,7 +512,7 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   #new-form .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
   #new-form .grid2 > .f-wide { grid-column: 1 / -1; }
   #new-form .grid2 label.check { margin-bottom: 0; }
-  #new-panel .dr-body { padding-bottom: 0; } /* sticky stops at the panel's padding: the foot carries the room itself */
+  #new-panel .dr-body { padding-bottom: 0; scroll-padding-bottom: 90px; } /* sticky stops at the panel's padding: the foot carries the room itself */
   #new-form .form-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; margin: 16px -16px 0;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
   #new-form .form-foot > .msg { order: -1; }
