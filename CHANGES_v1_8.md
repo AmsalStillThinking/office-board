@@ -220,8 +220,9 @@ Button on the Corner".
 Asked by the app owner on 30 Nov 2026, after changing their full name in Settings and still seeing their username on a
 task: "u should make an option to change the NickName at the settings". Wherever the board names a person (task rows
 and details, history, notifications, the change log, routines, announcements, the person filters, the name beside the
-gear) it shows their nickname, where one is set, instead of their full name; only the name pickers show
-"Name (Nickname)". So a full name changed in v1.8.7's form did not show on tasks while a nickname was set, and until
+gear, the weekly review, the timeline) it shows their nickname, where one is set, instead of their full name; only the
+name pickers show "Name (Nickname)", and the people table in Orang & Pengaturan has a Nama and a Panggilan column. So a
+full name changed in v1.8.7's form did not show on tasks while a nickname was set, and until
 now only a director could change that. Whether a nickname (rather than a page not reloaded since the save) was the
 cause in the owner's case was not measured: their own row could not be read from this PC.
 
@@ -255,6 +256,8 @@ cause in the owner's case was not measured: their own row could not be read from
 - Not changed (seen while doing this): other open tabs and devices, the person's own included, keep the names they
   loaded until they are reloaded; a refusal or a dropped line that arrives after the Settings dialog was closed is shown
   nowhere.
+- After the update, everyone reloads the board, the directors first: a tab still on a v1.8.7 page sends every field
+  from the person dialog, so it can put an old nickname back over one the person has just set in Settings.
 - Checks: the server test (`v1.8.8 a person changes their own full name and nickname in Settings, and nothing else`,
   which replaces the v1.8.7 one: every field of the director's form plus another person's id, a refused name taking no
   nickname, `{}` changing nothing, a name alone keeping the nickname, the emptied box `nick: ''` alone clearing it and
@@ -272,6 +275,10 @@ cause in the owner's case was not measured: their own row could not be read from
   (both dialogs); the late answer redrawing an otherwise empty page and leaving a reopened Settings with typed text
   alone; the director's dialog sending no untouched name or nickname, and a director's own new nickname showing beside
   the gear; the focus still on the old password; the Indonesian and English labels; the dialog inside a 390 px window.
-  Each of those screen cases failed before its fix and passed after it. No committed check covers the screen side
+  Red on the code before their fix, then green: the close-before-the-answer, stale-box, stray-space (both dialogs),
+  typed-while-the-answer-was-on-its-way (both dialogs), reopened-Settings, director's-dialog and own-row cases; the rest
+  (the labels, the focus, the layout, the nickname and full name on the task row) check what already worked. The
+  screen and the real server were never run together here: the server test has no browser, and the browser harness
+  answered for the server itself. No committed check covers the screen side
   (no mutant targets `app.js`); `browser_check.py` has no case for it and, like the whole `server.test.mjs`, was not
   run.
