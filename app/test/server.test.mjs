@@ -787,11 +787,17 @@ test('v1.8.8 a person changes their own full name and nickname in Settings, and 
   const self = (body) => a.req(DEWI, 'POST', '/api/me/name', body);
   const dewi = row(DEWI), eko = row(EKO);
   const n = a.eventCount();
+  const lastDetail = () => JSON.parse(a.db.prepare('SELECT detail FROM events ORDER BY id DESC LIMIT 1').get().detail);
   // a refused name takes no nickname with it
   for (const bad of ['', '   ', 12, null]) refusal(await self({ name: bad, nick: 'Wiwi' }), 400, 'bad_input');
-  refusal(await self({}), 400, 'bad_input');
   assert.deepEqual(row(DEWI), dewi, 'a refusal changes nothing');
   assert.equal(a.eventCount(), n, 'and logs nothing');
+  // nothing sent (the form was saved untouched): nothing changes, and the answer is what is stored
+  const none = await self({});
+  assert.equal(none.status, 200, none.text);
+  assert.deepEqual([none.json.name, none.json.nick], [dewi.name, dewi.nick]);
+  assert.deepEqual(row(DEWI), dewi);
+  assert.equal(a.eventCount(), n, 'an empty save logs nothing');
   // every other field a director's form takes is sent too, and an id: only her own name and nickname may move
   const r = await self({ name: '  Dewi Kartika Sari  ', nick: '  Wiwi  ', id: EKO, person: EKO, role: 'direktur', keeper: 1, active: 0, username: 'bos' });
   assert.equal(r.status, 200, r.text);
@@ -810,11 +816,18 @@ test('v1.8.8 a person changes their own full name and nickname in Settings, and 
   assert.deepEqual([old.json.name, old.json.nick], ['Dewi K. Sari', 'Wiwi'], 'a name alone keeps the nickname');
   assert.equal(row(DEWI).nick, 'Wiwi');
   assert.equal(a.eventCount(), n + 2);
-  // the nickname alone changes: an empty one clears it, so the board shows her full name; that is logged too
-  const cleared = await self({ name: 'Dewi K. Sari', nick: '   ' });
-  assert.equal(cleared.json.nick, '', 'an empty nickname clears it');
-  assert.equal(row(DEWI).nick, '');
+  // the page sends only what was changed: an emptied nickname box sends nick '' and no name. Her name stays (it may
+  // be a director's newer one), the nickname is cleared so the board shows her full name, and that is logged too
+  const cleared = await self({ nick: '' });
+  assert.equal(cleared.status, 200, cleared.text);
+  assert.deepEqual([cleared.json.name, cleared.json.nick], ['Dewi K. Sari', ''], 'a nickname alone keeps the name');
+  assert.deepEqual([row(DEWI).name, row(DEWI).nick], ['Dewi K. Sari', '']);
   assert.equal(a.eventCount(), n + 3, 'a nickname-only change is logged');
+  const d = lastDetail();
+  assert.deepEqual([d.person, d.before.nick, d.after.nick, d.after.name], [DEWI, 'Wiwi', '', 'Dewi K. Sari'], 'the stored row holds the nickname before and after');
+  assert.equal((await self({ nick: '  Ayu  ' })).json.nick, 'Ayu', 'trimmed');
+  assert.equal((await self({ nick: '   ' })).json.nick, '', 'spaces alone clear it too');
+  assert.equal(a.eventCount(), n + 5);
   assert.equal((await self({ name: 'x'.repeat(150), nick: 'y'.repeat(60) })).json.name.length, 100, 'cut at 100, as the director\'s form is');
   assert.equal(row(DEWI).nick, 'y'.repeat(40), 'the nickname is cut at 40, as the director\'s form is');
   // a temporary password must be replaced first, as for every other write

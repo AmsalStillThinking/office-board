@@ -218,35 +218,52 @@ Button on the Corner".
 ## v1.8.8 (30 Nov 2026): everyone changes their own nickname too
 
 Asked by the app owner on 30 Nov 2026, after changing their full name in Settings and still seeing their username on a
-task: "u should make an option to change the NickName at the settings". The board shows a person's nickname, where
-one is set, instead of their full name wherever it names someone (tasks, lists, beside the gear), so a full name
-changed in v1.8.7's form does not show while a nickname is set, and until now only a director could change that.
-Whether a nickname (rather than a page not reloaded since the save) was the cause in the owner's case was not measured:
-their own row could not be read from this PC.
+task: "u should make an option to change the NickName at the settings". Task rows, the task lists' person filters and
+the name beside the gear show a person's nickname, where one is set, instead of their full name (the name pickers show
+"Name (Nickname)"), so a full name changed in v1.8.7's form did not show on tasks while a nickname was set, and until
+now only a director could change that. Whether a nickname (rather than a page not reloaded since the save) was the
+cause in the owner's case was not measured: their own row could not be read from this PC.
 
 - "Ganti nama saya" in Pengaturan has a second box under "Nama lengkap": "Panggilan" (English: Nickname), holding the
   current nickname, with the line "Panggilan tampil di tugas dan daftar menggantikan nama lengkap. Kosongkan agar nama
   lengkap yang tampil." "Simpan nama" saves both. The name beside the gear and the page under the dialog show the
   result as for v1.8.7.
-- `POST /api/me/name` takes `{ name, nick }`. The nickname is trimmed and cut at 40 characters, as in the director's
-  form; an empty one clears it. A request without `nick` (a page loaded before v1.8.8) keeps the nickname as it is.
-  The name rules are unchanged (required, at most 100 characters). The role, username and active stay the director's.
-- A change of either is written to the change log as before ("Data orang diubah", with the nickname in the row's
-  before and after); saving both unchanged logs nothing.
-- As for the name, nothing checks the nickname against anyone else's: the change log is the brake.
-- Fixed with it (in v1.8.7 too): when "Simpan nama" was pressed and the dialog closed before the answer was back (a
-  slow line), the name beside the gear changed when the answer landed, but the page under the dialog kept the old name
-  until a reload. The answer now redraws that page itself when the dialog is already gone.
+- The page sends only the box or boxes changed since the form was filled (or since its last answer): the form is filled
+  from what the page loaded at sign-in, and an untouched box must not write that back over a director's newer edit. The
+  answer is the row as stored, and the form shows it. The director's dialog in Orang & Pengaturan now does the same for
+  the name and nickname, so its untouched boxes no longer undo a person's own newer edit.
+- `POST /api/me/name` takes `{ name, nick }`, either or both; a field left out is kept, so `{}` changes nothing (it was
+  refused with `bad_input` in v1.8.7) and a page loaded before v1.8.8, which sends the name alone, keeps the nickname.
+  The nickname is trimmed and cut at 40 characters, as in the director's form; an empty one clears it. A name that is
+  sent is still required and cut at 100. The role, username and active stay the director's.
+- A change of either is written to the change log as before: the line reads "Data orang diubah" with the person as
+  both the one who did it and the one it was done to, named by their name of today; the nickname and name before and
+  after are only in the log's database row. Saving both unchanged logs nothing.
+- Nothing checks a nickname against anyone else's, as for the name since v1.8.7, and the change log cannot show it
+  plainly: a person who takes a colleague's nickname reads there as that colleague changing their own data. Refusing a
+  nickname or name an active colleague already has, or showing "old -> new" in the log, is the owner's call.
+- Fixed with it (in v1.8.7 too): "Simpan nama" pressed and the dialog closed before the answer was back (a slow line)
+  left the page under it showing the old name until a reload, while the name beside the gear changed. The answer now
+  redraws the page itself when the dialog is already gone and nothing else is open over the page. If something else
+  was opened meanwhile (Settings again, Tugas baru, a person's dialog), the page is left alone, so nothing typed there
+  is lost, and shows the new name at its next redraw.
+- Not changed (seen while doing this): other open tabs and devices, the person's own included, keep the names they
+  loaded until they are reloaded; a refusal or a dropped line that arrives after the Settings dialog was closed is shown
+  nowhere.
 - Checks: the server test (`v1.8.8 a person changes their own full name and nickname in Settings, and nothing else`,
-  which replaces the v1.8.7 one: every field of the director's form plus another person's id, a refused name taking
-  no nickname, a name alone keeping the nickname, an empty one clearing it, a nickname-only change logged, the cut at
-  40) and the dictionary test, run by name: 2 of 2. Mutants, run by name: 8 of 8 caught (`self_nick_ignored`,
-  `self_nick_old_page_clears`, `self_nick_uncut`, `self_nick_change_unsaved`, and v1.8.7's four on the new lines:
-  `self_name_other_row`, `self_name_blank`, `self_name_unlogged`, `self_name_before_password`), the control passed
-  (the runner still prints RESULT: FAIL for any run of fewer than 10 mutants). `self_name_takes_nick` is gone: taking
-  the nickname is now the rule. Both ran before the one-line redraw fix in `app.js`, which adds no dictionary key. The
-  dialog was driven in one headless Chrome against the real `app.js`, `style.css` and `i18n.json`, the server answered
-  by the harness: 35 of 35, among them the task row naming the person by the new nickname and, once it is emptied, by
-  the full name with no reload; the focus still on the old password; the Indonesian and English labels; the dialog
-  inside a 390 px window. The close-before-the-answer case failed before the fix (34 of 35) and passed after it. The
-  whole `server.test.mjs` and `browser_check.py` were not run.
+  which replaces the v1.8.7 one: every field of the director's form plus another person's id, a refused name taking no
+  nickname, `{}` changing nothing, a name alone keeping the nickname, the emptied box `nick: ''` alone clearing it and
+  keeping the name, spaces clearing it, the nickname before and after in the stored row, the cuts at 100 and 40) and
+  the dictionary test, run by name: 2 of 2. Mutants, run by name: 11 of 11 caught, the control passed, RESULT: PASS
+  (`self_nick_ignored`, `self_nick_old_page_clears`, `self_nick_uncut`, `self_name_required_again`,
+  `self_nick_falsy_keeps`, `self_nick_after_unlogged`, `self_nick_change_unsaved`, and v1.8.7's four on the new lines:
+  `self_name_other_row`, `self_name_blank`, `self_name_unlogged`, `self_name_before_password`); `self_name_takes_nick`
+  is gone, taking the nickname is now the rule. The dialogs were driven in one headless Chrome against the real
+  `app.js`, `style.css` and `i18n.json`, the server answered by the harness: 49 of 49, among them the task row naming
+  the person by the new nickname and, once it is emptied, by the full name with no reload; a full-name save after a
+  director's newer nickname sending no nickname; the late answer redrawing an otherwise empty page and leaving a
+  reopened Settings with typed text alone; the director's dialog sending no untouched name or nickname; the focus still
+  on the old password; the Indonesian and English labels; the dialog inside a 390 px window. Before the fixes the
+  close-before-the-answer case failed (34 of 35), and the stale-box, reopened-dialog and director's-dialog cases failed
+  (8 checks of 48; a ninth failure was a gap in the harness's own fake server, fixed in the harness). The whole
+  `server.test.mjs` and `browser_check.py` were not run.

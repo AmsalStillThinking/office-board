@@ -601,23 +601,31 @@
     } },
       h('div', { cls: 'dr-head' }, h('h1', { id: 'settings-h', cls: 'dr-title', text: t('my_settings') }),
         h('button', { type: 'button', id: 'settings-close', cls: 'icon-btn secondary', 'aria-label': t('close'), onclick: function () { dlg.close(); } }, icon('close'))),
-      // v1.8.8: an answer that lands after the dialog was closed (a slow line) redraws the page itself
-      h('div', { cls: 'dr-body' }, pinForm(false), nameForm(function () { renamed = true; if (!dlg.isConnected && ME) render(); }),
+      // v1.8.8: an answer that lands after the dialog was closed (a slow line) redraws the page itself, unless something
+      // else was opened meanwhile (render() would take it away with what is typed in it).
+      // ponytail: then the page under it shows the new name only at the next redraw; redraw #view alone if that matters.
+      h('div', { cls: 'dr-body' }, pinForm(false), nameForm(function () { renamed = true; if (!dlg.isConnected && ME && !layer.firstChild) render(); }),
         h('div', { cls: 'row dlg-out' }, h('button', { type: 'button', id: 'settings-logout', cls: 'secondary', text: t('logout'), onclick: signOut }))));
     layer.appendChild(dlg);
     dlg.showModal();
     document.getElementById('old-pin').focus();
   }
-  // v1.8.7: the person's own full name; v1.8.8: and nickname, which the board shows instead of the full name (the role
-  // and username stay the director's, in Orang & Pengaturan)
+  // v1.8.7: the person's own full name; v1.8.8: and nickname, which task rows and the gear show instead of the full name
+  // (the role and username stay the director's, in Orang & Pengaturan). Only a field changed since the form was filled is
+  // sent: ME is read once per page load, and an untouched box must not write it back over a director's newer edit.
   function nameForm(onSaved) {
     var msg = h('div', { cls: 'msg' });
-    var inp = h('input', { id: 'my-name', type: 'text', maxlength: '100', autocomplete: 'name', required: true, value: ME.name });
-    var nick = h('input', { id: 'my-nick', type: 'text', maxlength: '40', autocomplete: 'nickname', 'aria-describedby': 'my-nick-help', value: ME.nick || '' });
+    var was = { name: ME.name, nick: ME.nick || '' };
+    var inp = h('input', { id: 'my-name', type: 'text', maxlength: '100', autocomplete: 'name', required: true, value: was.name });
+    var nick = h('input', { id: 'my-nick', type: 'text', maxlength: '40', autocomplete: 'nickname', 'aria-describedby': 'my-nick-help', value: was.nick });
     return h('form', { id: 'name-form', onsubmit: function (ev) {
       ev.preventDefault();
-      api('POST', '/api/me/name', { name: inp.value, nick: nick.value }).then(function (r) {
+      var body = {};
+      if (inp.value !== was.name) body.name = inp.value;
+      if (nick.value !== was.nick) body.nick = nick.value;
+      api('POST', '/api/me/name', body).then(function (r) {
         if (!r.ok) return showErr(msg, r);
+        was = { name: r.data.name, nick: r.data.nick }; // the answer is the row as stored now
         ME.name = inp.value = r.data.name; // in place: api() drops answers once ME is another object
         ME.nick = nick.value = r.data.nick;
         PEOPLE.forEach(function (p) { if (p.id === ME.id) { p.name = r.data.name; p.nick = r.data.nick; } });
@@ -1866,6 +1874,7 @@
     var keeper = h('input', { id: 'pd-keeper', type: 'checkbox', checked: !!(p && p.keeper === 1) });
     var active = p ? h('input', { id: 'pd-active', type: 'checkbox', checked: p.active === 1 }) : null;
     if (p) { name.value = p.name; user.value = p.username || ''; nick.value = p.nick; role.value = p.role; }
+    var was = p ? { name: p.name, nick: p.nick } : null; // v1.8.8: what name and nickname were when filled
     var pinLine = function (who, pin) { return h('p', { cls: 'ok', role: 'status' }, (who ? who + ': ' : '') + t('p_temp_pin') + ' ', h('span', { cls: 'pin-show', text: pin })); };
     // where an answer shows: in the dialog while it is open, else on the page (naming the person there)
     var answer = function (slot, x, okNode) {
@@ -1884,7 +1893,13 @@
         h('form', { id: 'person-form', onsubmit: function (ev) {
           ev.preventDefault();
           if (p) {
-            api('POST', '/api/people/' + encodeURIComponent(p.id), { name: name.value, username: user.value, nick: nick.value, role: role.value, keeper: keeper.checked, active: active.checked }).then(function (x) {
+            // v1.8.8: a person changes their own name and nickname too, so these two go only when changed here: a box
+            // left as the table loaded it must not write that back over the person's newer edit
+            var body = { username: user.value, role: role.value, keeper: keeper.checked, active: active.checked };
+            if (name.value !== was.name) body.name = name.value;
+            if (nick.value !== was.nick) body.nick = nick.value;
+            api('POST', '/api/people/' + encodeURIComponent(p.id), body).then(function (x) {
+              if (x.ok) { was = { name: x.data.person.name, nick: x.data.person.nick }; name.value = was.name; nick.value = was.nick; }
               answer(msg, x, function (open) { return h('p', { cls: 'ok', role: 'status', text: (open ? '' : p.name + ': ') + t('saved') }); });
               if (x.ok) reload();
             });
