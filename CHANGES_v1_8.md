@@ -307,7 +307,9 @@ same as v1.8.8.
   Pengaturan (the gear's dialog: password, name, Keluar), Bahasa ID | EN and Mode gelap moved to a card at the top of
   Lainnya. The page heading is still there for a screen reader.
 - Bottom: Papan Saya, Papan Kantor, Lainnya (a director: Pengecualian, Papan Kantor, Papan Saya, Lainnya), 12 px
-  labels, the page you are on in a filled pill, room for a phone's home bar. Tugas baru is a round button above the
+  labels, the page you are on in a filled pill. The canvas's extra room under the bar for an iPhone's home bar is NOT
+  there: the bar asks for the phone's safe area, which a browser reports only to a page that sets `viewport-fit=cover`,
+  and this one does not, so the room is 6 px; not seen on an iPhone. Tugas baru is a round button above the
   bar's right end, on Papan Saya, Papan Kantor and Pengecualian only. The page ends with room under its last row, so
   the button never hides it for good.
 - Task rows (every list): line 1 the urgency (on Papan Kantor also the status) with the date at the right, without the
@@ -323,7 +325,8 @@ same as v1.8.8.
 - Task panel: "← Kembali" at the top left (the X on a computer). The facts as label-over-value, two a line (Tenggat,
   Tim, Alasan and Yang melihat across). The buttons, the form one opens and any refusal sit in a bar at the foot of the
   screen; Ubah tenggat, Ganti pemilik, Ubah tim, Siapa yang melihat and Batalkan tugas are behind its Lainnya button.
-  Picking one closes the list and puts the focus in its form.
+  Picking one closes the list and puts the focus in its form. Between 561 and 899 px the panel keeps its 560 px and the
+  bar keeps to it.
 - Tugas baru: the short fields in pairs (Pemberi | PIC, Judul alone, Tenggat | Jenis, Sumber | Tenggat hukum); a
   sub-task row's PIC, Tenggat and an X (Hapus) on one line; Buat tugas, and a refusal of it, always at the foot.
 - Lainnya: your card, then the pages as one list with an arrow each and Pengumuman's count.
@@ -333,7 +336,7 @@ same as v1.8.8.
 - New words: `back` (Kembali / Back) and `filter_count` ({a} dari {b} tugas / {a} of {b} tasks). On a computer the task
   panel's X is now named by a hidden "Tutup panel" text instead of an aria-label: the same name, read the same way.
 - Checks: a browser harness that is NOT in this repository (the session's scratch folder): one hidden headless Chrome
-  against the real screen files, the server answered by the harness with invented people and tasks, 117 of 117. At
+  against the real screen files, the server answered by the harness with invented people and tasks, 136 of 136. At
   1280 px, nine pages (Papan Saya both halves, Papan Kantor list and Kanban, Lainnya, a task panel, Tugas baru, a
   director's Pengecualian, Riwayat Tugas) in Indonesian, English and dark mode draw every element at the same place
   with the same text as v1.8.8's files (27 pages; a planted 1 px change is caught). At 390 px the layout above was
@@ -342,8 +345,15 @@ same as v1.8.8.
   bar and clear of the last row, the row lines, the two-button line, the toolbar, the count line, the panel's bar at
   the foot while the panel scrolls, the Lainnya list, a rarer button's form and a refusal on screen, Tugas baru's
   pairs and foot, Lainnya's card (Pengaturan opens the dialog, Mode gelap on and off, EN keeping the focus on EN), no
-  sideways scroll at 360, 390 and 899, nothing on a white fill in dark mode, and the sidebar back at 900. The
-  dictionary test's own checks were run from a copy of its lines (no database): both languages, same keys and
-  placeholders, with a planted control. `server.test.mjs`, `browser_check.py` and the seat checks were not run; no
-  test changed. Not seen on a real phone.
+  sideways scroll at 320, 360, 390 and 899, the director's four labels whole at 320 in both languages, every control
+  a finger reaches at least 40 px on seven pages (the check shown to fire), the panel's bar as wide as the panel at
+  560, 700 and 899, nothing on a white fill in dark mode, and the sidebar back at 900. The dictionary test's own
+  checks were run from a copy of its lines (no database): both languages, same keys and placeholders, with a planted
+  control. `server.test.mjs`, `browser_check.py` and the seat checks were not run; no test changed.
+- `browser_check.py` (already out of date since v1.8's sign-in and v1.7.23's tabs) signs out at 390 px by tapping the
+  sidebar's gear, which a phone no longer shows: at 390 that step now fails too.
+- Not done or not seen: a form opened in the panel's bar (Tunda, Ubah tenggat, ...) has no close of its own, as on a
+  computer; on a phone it stays in the bar until it is sent, another button is picked or Kembali closes the panel.
+  Nothing here was tried on a real phone, and no on-screen keyboard was opened over the bar or over Buat tugas: try
+  Tunda in a task and Tugas baru on a phone before the shop gets it.
 - After the update everyone reloads the board once, so the new screen files are loaded.
