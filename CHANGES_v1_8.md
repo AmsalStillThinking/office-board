@@ -391,8 +391,11 @@ Page. Not on the Lainnya page anymore". Screen files only (`app.js`, `style.css`
 - Five or six names do not fit across a phone: at 360 px a director's names ran over each other, and "Pengumuman" and
   "Announcements" were cut on most phones. Shown both ways, the owner picked this one: icons only, and the tab you are
   on is two columns wide with its name under it (since v1.8.10 that is the page's name on a phone). Every tab keeps its
-  name for a screen reader. The other way, shorter words on the bar, was not taken. The pill narrows with a narrow tab
-  (the icon keeps its size), and the count of new posts stays inside its tab.
+  name for a screen reader. The other way, shorter words on the bar, was not taken. Every icon sits at the same height,
+  with its name under it or not; the pill narrows with a narrow tab (the icon keeps its size); the count of new posts
+  stays inside its tab, two digits included.
+- A small tablet (up to 899 px) gets the same bar: at 768 px there is room for every name, but only the lit tab's shows.
+  Say if every name should show where it fits.
 - The count of new posts moved from Lainnya to Pengumuman. It goes when Pengumuman is opened, as before.
 - Lainnya lists the rest under your card (Pengaturan, Bahasa, Mode gelap): Riwayat Tugas and Cara pakai, with Review
   Jumat for a director and for the person who keeps it, and Rutin and Orang & Pengaturan for a director.
@@ -407,12 +410,12 @@ Page. Not on the Lainnya page anymore". Screen files only (`app.js`, `style.css`
   Pengumuman only and gone after the visit, tapping To-Do List, Pengumuman and Lainnya, the lit tab on each (Riwayat
   Tugas and Pengumuman's archive included), the round button with its words on the first page and not on To-Do List,
   Lainnya's list.
-  At 320, 360, 375, 390 and 412 px, in Indonesian and English, for both: on the first page, Pengumuman and Lainnya, only
-  the lit tab's name drawn, every name, pill and count on the screen and over no other tab's, no sideways scroll (60
-  rows). 899 px shows the two tabs, 900 px hides them. At 1280 px, seven pages in both languages draw every element at
+  At 320, 360, 375, 390 and 412 px, in Indonesian and English, for both: on the first page, Pengumuman and Lainnya, with
+  a count of 12, only the lit tab's name drawn, every name, pill and count on the screen and over no other tab's, every
+  icon at the same height, no sideways scroll (60 rows). 899 px shows the two tabs, 900 px hides them. At 1280 px, seven pages in both languages draw every element at
   the same place with the same text as v1.8.10's files (14 pages). Controls, each seen to fire: every name drawn at
   360, a lit name too long for the first tab, the old 56 px pill at 320, a planted change on a computer. Red first: the
-  phone checks fail on v1.8.10's files (3 tabs), and with either of two lines put back (the count's place in the
-  code: 26 checks fail; its position: 22).
+  phone checks fail on v1.8.10's files (3 tabs), and with any of three lines put back (the count's place in the code:
+  26 checks fail; its position: 38; the icons centred as before: 60).
 - `server.test.mjs` was not run (the server is unchanged). `browser_check.py`'s tab lists, out of date since v1.7.23,
   are further off now; not run, not changed. Not tried on a real phone. After the update everyone reloads once.

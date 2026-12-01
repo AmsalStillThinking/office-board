@@ -413,8 +413,8 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   #nav-more, #nav .nav-label { display: none !important; }
   #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; /* as many tabs as there are (v1.8.11: 5, a director 6) */
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
-  #nav button { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 2px 1px; border-radius: 10px; color: var(--muted);
-    font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; white-space: nowrap; }
+  #nav button { flex-direction: column; justify-content: flex-start; gap: 4px; min-height: 56px; padding: 4px 1px 2px; border-radius: 10px; color: var(--muted);
+    font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; white-space: nowrap; } /* from the top: every icon level, with a name under it or not (v1.8.11) */
   #nav button .ic { width: min(56px, 100%); height: 30px; padding: 4px 0; border-radius: 15px; } /* the pill that marks the page you are on (a narrower tab: a narrower pill, the same icon) */
   #nav button:hover { background: transparent; color: var(--ink); }
   #nav button:hover .ic { background: var(--soft); }
@@ -576,7 +576,7 @@ fieldset.new-subs legend { font-weight: 600; padding: 0 4px; }
 .ann-file .file-link { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 899px) {
   #nav #nav-ann { position: relative; }
-  #nav .nav-n { position: absolute; top: 4px; left: min(calc(50% + 6px), calc(100% - 22px)); margin: 0; background: var(--accent); color: #fff; } /* a narrow tab: kept inside it */
+  #nav .nav-n { position: absolute; top: 4px; right: max(0px, calc(50% - 28px)); margin: 0; background: var(--accent); color: #fff; } /* at the pill's right end; a wider count grows inward, a narrow tab keeps it inside */
   /* v1.8.9, here because the rules they change come after the phone block: the strip one line with Baca at its end;
      a Tugas baru sub-task row's PIC, Tenggat and X on one line */
   .strip { flex-wrap: nowrap; padding: 6px 6px 6px 12px; }
