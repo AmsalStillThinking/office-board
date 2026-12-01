@@ -379,3 +379,40 @@ to the full name. Asked where the page's name should go then, they picked "No pa
 - A computer is unchanged (the name sits at the foot of the sidebar, as before).
 - Checked with the same harness as v1.8.9 (outside the repository): the full name and the date in the top bar, a long
   name on one line, cut, clear of the bell; the page name drawn nowhere; the desktop pages still drawn as v1.8.8's.
+
+## v1.8.11 (1 Dec 2026): To-Do List and Pengumuman are tabs of the phone's bottom bar
+
+Asked by the app owner on 1 Dec 2026: "At Smartphone layout, make a menu tab at bottom for Pengumuman and To Do List
+Page. Not on the Lainnya page anymore". Screen files only (`app.js`, `style.css`); under 900 px only.
+
+- The bottom bar: Papan Saya, Papan Kantor, To-Do List, Pengumuman, Lainnya (a director: Pengecualian, Papan Kantor,
+  Papan Saya, To-Do List, Pengumuman, Lainnya). Tugas baru stays the round button; for the keys and a screen reader it
+  comes between Pengumuman and Lainnya, as it came before Lainnya.
+- Five or six names do not fit across a phone: at 360 px a director's names ran over each other, and "Pengumuman" and
+  "Announcements" were cut on most phones. Shown both ways, the owner picked this one: icons only, and the tab you are
+  on is two columns wide with its name under it (since v1.8.10 that is the page's name on a phone). Every tab keeps its
+  name for a screen reader. The other way, shorter words on the bar, was not taken. The pill narrows with a narrow tab
+  (the icon keeps its size), and the count of new posts stays inside its tab.
+- The count of new posts moved from Lainnya to Pengumuman. It goes when Pengumuman is opened, as before.
+- Lainnya lists the rest under your card (Pengaturan, Bahasa, Mode gelap): Riwayat Tugas and Cara pakai, with Review
+  Jumat for a director and for the person who keeps it, and Rutin and Orang & Pengaturan for a director.
+- v1.8.10's "pages under Lainnya (To-Do List, Pengumuman, ...) show no title" holds for the pages still under Lainnya;
+  To-Do List and Pengumuman are named by their lit tab.
+- A computer is unchanged: the sidebar lists To-Do List and Pengumuman under Lainnya, the count beside Pengumuman.
+- One edge: "Announcements" (English) on a director's 320 px screen is 92 px under an 89 px tab, so it runs about 2 px
+  into the empty room beside its tab, over nothing.
+- Checks: the same kind of harness as v1.8.9 (outside the repository; one hidden headless Chrome, the server answered
+  by the harness, invented people), 139 of 139. At 390 px for a staff member and a director: the tabs and their order,
+  one name drawn (the lit tab's, 12 px), the lit tab two columns wide, each tab at least 44 x 44 px, the count on
+  Pengumuman only and gone after the visit, tapping To-Do List, Pengumuman and Lainnya, the lit tab on each (Riwayat
+  Tugas and Pengumuman's archive included), the round button with its words on the first page and not on To-Do List,
+  Lainnya's list.
+  At 320, 360, 375, 390 and 412 px, in Indonesian and English, for both: on the first page, Pengumuman and Lainnya, only
+  the lit tab's name drawn, every name, pill and count on the screen and over no other tab's, no sideways scroll (60
+  rows). 899 px shows the two tabs, 900 px hides them. At 1280 px, seven pages in both languages draw every element at
+  the same place with the same text as v1.8.10's files (14 pages). Controls, each seen to fire: every name drawn at
+  360, a lit name too long for the first tab, the old 56 px pill at 320, a planted change on a computer. Red first: the
+  phone checks fail on v1.8.10's files (3 tabs), and with either of two lines put back (the count's place in the
+  code: 26 checks fail; its position: 22).
+- `server.test.mjs` was not run (the server is unchanged). `browser_check.py`'s tab lists, out of date since v1.7.23,
+  are further off now; not run, not changed. Not tried on a real phone. After the update everyone reloads once.

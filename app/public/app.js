@@ -346,9 +346,11 @@
     // FX5: a director's first tab is Pengecualian (their home). v1.7.23: Permintaan Saya is a half of Papan Saya now,
     // so it is no button of its own (it was a staff tab, and in Lainnya for a director).
     // v1.2: the same buttons, in the same order, are the bottom bar on a phone and the sidebar on a desktop.
+    // v1.8.11: To-Do List and Pengumuman are tabs of the phone's bar (the owner's ask), not on its Lainnya page; a
+    // desktop hides these two and lists them under Lainnya in the sidebar, as before.
     var dir = ME.role === 'direktur';
-    var tabs = dir ? [['exc', 'exc'], ['office', 'nav_office'], ['my', 'nav_my'], ['new', 'nav_new'], ['menu', 'nav_menu']]
-      : [['my', 'nav_my'], ['office', 'nav_office'], ['new', 'nav_new'], ['menu', 'nav_menu']];
+    var tabs = dir ? [['exc', 'exc'], ['office', 'nav_office'], ['my', 'nav_my'], ['todo', 'todo'], ['ann', 'ann'], ['new', 'nav_new'], ['menu', 'nav_menu']]
+      : [['my', 'nav_my'], ['office', 'nav_office'], ['todo', 'todo'], ['ann', 'ann'], ['new', 'nav_new'], ['menu', 'nav_menu']];
     var inTabs = tabs.map(function (x) { return x[0]; });
     var cur = currentRoute().name;
     if (cur === 'card') cur = LAST ? LAST.name : home(); // a task's panel lights the page under it
@@ -356,7 +358,7 @@
     tabs.forEach(function (tb) {
       var on = cur === tb[0] || (tb[0] === 'menu' && inTabs.indexOf(cur) < 0);
       nav.appendChild(h('button', { type: 'button', id: 'nav-' + tb[0], cls: on ? 'on' : '', 'aria-current': on ? 'page' : null, onclick: function () { go(tb[0]); } },
-        icon(tb[0]), h('span', { text: t(tb[1]) }), tb[0] === 'menu' ? annBadge(ANN_NEW) : null));
+        icon(tb[0]), h('span', { text: t(tb[1]) }), tb[0] === 'ann' ? annBadge(ANN_NEW) : null));
     });
     // v1.2: on a desktop the Lainnya destinations are listed in the sidebar (the phone keeps the Lainnya page)
     more.appendChild(h('p', { cls: 'nav-label', text: t('nav_menu') }));
@@ -423,11 +425,11 @@
       api('POST', '/api/notifications/seen', { upto: r.data.items[0].id }).then(function (s) { if (s.ok && ME === me) notifCount(s.data.n); });
     });
   }
-  // v1.7: the count of new posts beside Pengumuman (sidebar, Lainnya page) and on the phone's Lainnya button
+  // v1.7: the count of new posts beside Pengumuman (sidebar; v1.8.11: the phone's Pengumuman tab)
   function annBadge(n) { return n > 0 ? h('span', { cls: 'nav-n' }, String(n), h('span', { cls: 'vh', text: ' ' + t('ann_count_label') })) : null; }
   function annCount(n) { // drawn again in place: rebuilding the menu would take the focus from a button in it
     ANN_NEW = n;
-    ['more-ann', 'nav-menu', 'menu-ann'].forEach(function (id) {
+    ['more-ann', 'nav-ann'].forEach(function (id) {
       var b = document.getElementById(id);
       if (!b) return;
       var old = b.querySelector('.nav-n');
@@ -438,7 +440,7 @@
   }
   function moreItems() {
     var dir = ME.role === 'direktur', items = [];
-    items.push(['todo', 'todo']); // v1.3: everyone's own to-do list, first in Lainnya
+    items.push(['todo', 'todo']); // v1.3: everyone's own to-do list, first in the sidebar's Lainnya (v1.8.11: a phone tab)
     items.push(['ann', 'ann']); // v1.7: Pengumuman, for everyone
     items.push(['history', 'history']); // v1.6.7: the closed tasks this person received
     if (dir || ME.keeper === 1) items.push(['review', 'review']);
@@ -2197,8 +2199,8 @@
     if (FOCUS_AFTER) { var f = document.getElementById(FOCUS_AFTER); FOCUS_AFTER = ''; if (f) f.focus(); } // the language just pressed
     var m = h('div', { cls: 'menu' });
     moreItems().forEach(function (it) {
-      m.appendChild(h('button', { type: 'button', id: 'menu-' + it[0], cls: 'secondary', onclick: function () { go(it[0]); } }, icon(it[0]), h('span', { text: t(it[1]) }),
-        it[0] === 'ann' ? annBadge(ANN_NEW) : null));
+      if (it[0] === 'todo' || it[0] === 'ann') return; // v1.8.11: tabs of the bottom bar
+      m.appendChild(h('button', { type: 'button', id: 'menu-' + it[0], cls: 'secondary', onclick: function () { go(it[0]); } }, icon(it[0]), h('span', { text: t(it[1]) })));
     });
     view.appendChild(m);
   };

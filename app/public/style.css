@@ -70,7 +70,7 @@ label.check { display: flex; gap: 10px; align-items: center; font-weight: 400; m
 #nav button.on, #nav-more button.on { background: var(--accent); color: #fff; font-weight: 600; }
 /* "Tugas baru" stays in its DOM place (screen order = tab order); its + sits in an accent tile */
 #nav #nav-new .ic { width: 22px; height: 22px; padding: 3px; margin: -2px; border-radius: 6px; background: var(--accent); color: #fff; }
-#nav #nav-menu { display: none; } /* the sidebar lists the Lainnya destinations itself */
+#nav #nav-menu, #nav #nav-todo, #nav #nav-ann { display: none; } /* the sidebar lists the Lainnya destinations itself (v1.8.11: To-Do List and Pengumuman too) */
 #side :focus-visible { outline-color: #f9f7f7; } /* the accent ring is too faint on navy */
 /* v1.3: no top bar; the day, who is signed in, Settings, language and sign-out sit at the foot of the sidebar */
 #me-box { margin: auto 0 0; padding: 10px 6px 0; border-top: 1px solid rgba(219, 226, 239, .18); display: flex; flex-direction: column; gap: 8px; }
@@ -396,7 +396,7 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
 
 /* ------------------------------------------------------------------ phone and small tablet
    v1.8.9: the owner's phone design (canvas, 30 Nov 2026). A slim top bar that stays (v1.8.10: your full name, today,
-   the bell); Pengaturan, ID | EN and dark mode are at the top of Lainnya; a bottom bar of 3 tabs (a director: 4) and
+   the bell); Pengaturan, ID | EN and dark mode are at the top of Lainnya; a bottom bar of 3 tabs (a director: 4; v1.8.11: 5 and 6) and
    Tugas baru as a round button on the task pages; dense task rows. 900 px and up is unchanged. */
 @media (max-width: 899px) {
   html { scroll-padding: 68px 0 150px; } /* a focused field is never left under the top bar or the bottom bar */
@@ -411,16 +411,20 @@ ul.todos { list-style: none; margin: 0; padding: 0; }
   #top-date:empty { display: none; }
   .notif-btn { width: 44px; min-width: 44px; min-height: 44px; }
   #nav-more, #nav .nav-label { display: none !important; }
-  #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; /* as many tabs as there are (3 or 4) */
+  #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; /* as many tabs as there are (v1.8.11: 5, a director 6) */
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
   #nav button { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 2px 1px; border-radius: 10px; color: var(--muted);
     font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; white-space: nowrap; }
-  #nav button .ic { width: 56px; height: 30px; padding: 4px 17px; border-radius: 15px; } /* the pill that marks the page you are on */
+  #nav button .ic { width: min(56px, 100%); height: 30px; padding: 4px 0; border-radius: 15px; } /* the pill that marks the page you are on (a narrower tab: a narrower pill, the same icon) */
   #nav button:hover { background: transparent; color: var(--ink); }
   #nav button:hover .ic { background: var(--soft); }
   #nav button.on { background: transparent; color: var(--ink); font-weight: 700; }
   #nav button.on .ic { background: var(--tint); }
-  #nav #nav-menu { display: flex; }
+  /* v1.8.11: 5 or 6 tabs leave no room for every name (the owner picked this over shorter words): icons only, and the tab
+     you are on is two columns wide with its name under it, the page's name on a phone. The other names stay for a screen reader. */
+  #nav button.on { grid-column: span 2; }
+  #nav button:not(.on):not(#nav-new) > span:not(.nav-n) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #nav #nav-menu, #nav #nav-todo, #nav #nav-ann { display: flex; }
   #nav :focus-visible { outline-color: var(--accent); } /* the sidebar's light ring is invisible on the white bar */
   /* Tugas baru: out of the bar (a fixed child is no grid item), a round button over its right end */
   #nav #nav-new { position: fixed; right: 16px; bottom: calc(85px + env(safe-area-inset-bottom, 0px)); z-index: 7; flex-direction: row; gap: 8px;
@@ -549,7 +553,6 @@ fieldset.new-subs legend { font-weight: 600; padding: 0 4px; }
    position: relative so its hidden word (.vh) has a positioned box to sit in. */
 .nav-n { position: relative; margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--panel); color: var(--ink);
   font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
-.menu .nav-n { background: var(--accent); color: #fff; }
 .seg .n { font-size: 12px; font-weight: 700; padding: 0 7px; border-radius: 999px; background: rgba(63, 114, 175, .16); }
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: 880px; margin: 0 0 8px; padding: 10px 12px 10px 14px;
   border: 1px solid #7fa3cf; border-radius: 12px; background: var(--bukti-bg); }
@@ -572,8 +575,8 @@ fieldset.new-subs legend { font-weight: 600; padding: 0 4px; }
 .ann-file > .ic { width: 20px; height: 20px; color: var(--accent); }
 .ann-file .file-link { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 899px) {
-  #nav #nav-menu { position: relative; }
-  #nav .nav-n { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; background: var(--accent); color: #fff; }
+  #nav #nav-ann { position: relative; }
+  #nav .nav-n { position: absolute; top: 4px; left: min(calc(50% + 6px), calc(100% - 22px)); margin: 0; background: var(--accent); color: #fff; } /* a narrow tab: kept inside it */
   /* v1.8.9, here because the rules they change come after the phone block: the strip one line with Baca at its end;
      a Tugas baru sub-task row's PIC, Tenggat and X on one line */
   .strip { flex-wrap: nowrap; padding: 6px 6px 6px 12px; }

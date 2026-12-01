@@ -51,6 +51,8 @@
 > task panel's buttons in a bar at the foot of the screen, the rarer ones behind Lainnya. Screen files only.
 > v1.8.10 (30 Nov 2026): the phone's top bar shows the signed-in person's full name instead of the page name; no page
 > name is drawn on a phone (the highlighted bottom tab says where you are).
+> v1.8.11 (1 Dec 2026): on a phone, To-Do List and Pengumuman are tabs of the bottom bar, no longer in Lainnya. The bar
+> shows icons, with the name under the tab you are on. A computer looks the same.
 
 Prepared 19 Nov 2026 for Amsal, at the director's request: "I want Amsal to improvise this. Please package everything up
 so I can handover to him."
