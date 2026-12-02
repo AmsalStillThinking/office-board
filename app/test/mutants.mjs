@@ -27,6 +27,8 @@ const PG5 = 'PG5 a dropped connection is reopened, but never in the middle of a 
 const PG6 = 'PG6 a NUL character in text is dropped, not a 500 (PostgreSQL text cannot hold it)';
 const PG7 = 'PG7 a BEGIN that fails leaves no transaction behind (a later lost connection still reconnects)';
 const TEAM_TESTS = path.join(HERE, 'team.test.mjs');
+const PB_TESTS = path.join(HERE, 'pemberi.test.mjs');
+const PB8 = "PB8 the PIC and team of a task propose its sub-tasks: they wait for that task's Pemberi and hold back its proof (v1.7.30)";
 const TM1 = 'TM1 a private task is seen by its PIC, team, requester, the people picked and the directors only';
 const TM2 = 'TM2 anyone on the team works the task; one proof closes it for all; nobody on the team judges it';
 const TM3 = 'TM3 a requester on the team closes with their own proof; someone else\'s proof waits for them (R4)';
@@ -34,7 +36,7 @@ const TM3B = 'TM3b nobody else on the team judges the proof, a director included
 const TM4 = 'TM4 a running shared task counts toward every member limit (R2)';
 const TM5 = 'TM5 who may change the team and who may see it; refusals write nothing';
 const TM6 = 'TM6 a member made PIC leaves the member list; Papan Saya holds the tasks I am on the team of';
-const TM7 = 'TM7 sub-tasks: one level, added by the parent requester or a director, the parent closes after them';
+const TM7 = 'TM7 sub-tasks: one level, added straight by the parent requester or a director, the parent closes after them';
 const TM8 = 'TM8 cancelling a task cancels its open sub-tasks';
 const TM9 = 'TM9 sub-tasks and parents do not reveal a private task to someone who may not see it';
 const TM11 = 'TM11 Tugas baru makes a task and its sub-tasks in one go; a bad row makes nothing at all';
@@ -69,7 +71,7 @@ const MUTANTS = [
   { name: 'hard_lead_shifted', file: path.join('lib', 'rules.mjs'), test: RULE_TESTS, check: 'R5 hard boundaries',
     edits: [["if (workdaysBetween(today, due) <= settings.hardLead) return 'layu';", "if (workdaysBetween(today, due) < settings.hardLead) return 'layu';"]] },
   { name: 'tunggu_counted_active', file: 'server.mjs', test: SERVER_TESTS, check: 'R6 tunggu needs a person or a reason and is not active',
-    edits: [["WHERE c.status = 'jalan' AND (c.owner = ?", "WHERE c.status IN ('jalan','tunggu') AND (c.owner = ?"]] },
+    edits: [["AS n FROM cards c WHERE c.status = 'jalan'", "AS n FROM cards c WHERE c.status IN ('jalan','tunggu')"]] }, // v1.7.35 needle
   { name: 'macet_one_day_early', file: path.join('lib', 'rules.mjs'), test: SERVER_TESTS, check: 'R6 macet after more than 2 working days',
     edits: [['return workdaysBetween(localDate(since), today) > 2;', 'return workdaysBetween(localDate(since), today) >= 2;']] },
   { name: 'routine_created_twice', file: 'server.mjs', test: SERVER_TESTS, check: 'R10 routine idempotent',
@@ -261,7 +263,7 @@ const MUTANTS = [
   { name: 'history_by_id', file: 'server.mjs', test: TEAM_TESTS, check: TM12,
     edits: [['ORDER BY c.closed_at DESC NULLS LAST, c.id DESC LIMIT 200', 'ORDER BY c.id DESC LIMIT 200']] },
   { name: 'history_anyone', file: 'server.mjs', test: TEAM_TESTS, check: TM12,
-    edits: [['AND (c.owner = ? OR EXISTS (SELECT 1 FROM card_people r', 'AND (c.owner = ? OR c.id > 0 OR EXISTS (SELECT 1 FROM card_people r']] },
+    edits: [['"AND (c.owner = ? OR EXISTS (SELECT 1 FROM card_people r', '"AND (c.owner = ? OR c.id > 0 OR EXISTS (SELECT 1 FROM card_people r']] }, // v1.7.35: the quote keeps it to Riwayat
   // ---- v1.7.16: a director's Riwayat Tugas holds every closed task; nobody else's does
   { name: 'history_dir_own_only', file: 'server.mjs', test: TEAM_TESTS, check: TM13,
     edits: [['const everyone = isDir(me);', 'const everyone = false;']] },
@@ -326,8 +328,8 @@ const MUTANTS = [
   { name: 'team_judges_when_requester_on_team', file: 'server.mjs', test: TEAM_TESTS, check: TM3B,
     edits: [['=> team.includes(me.id) && me.id !== c.requester;', '=> team.includes(me.id) && !team.includes(c.requester);']] },
   { name: 'limit_ignores_members', file: 'server.mjs', test: TEAM_TESTS, check: TM4,
-    edits: [["OR EXISTS (SELECT 1 FROM card_people cp WHERE cp.card = c.id AND cp.person = ? AND cp.kind = 'member'))\").get(person, person).n;",
-      "OR ?::text IS NULL)\").get(person, person).n;"]] },
+    edits: [["OR EXISTS (SELECT 1 FROM card_people cp WHERE cp.card = c.id AND cp.person = ? AND cp.kind = 'member'))`).get(family, person, person).n;",
+      "OR ?::text IS NULL)`).get(family, person, person).n;"]] }, // v1.7.35 needle
   { name: 'member_changes_team', file: 'server.mjs', test: TEAM_TESTS, check: TM5,
     edits: [["ACTIONS.set('team', (me, c, body) => {" + NL + '    if (!(c.requester === me.id || isDir(me)))',
       "ACTIONS.set('team', (me, c, body) => {" + NL + '    if (!(c.requester === me.id || isDir(me) || onTeam(me, c)))']] },
@@ -350,7 +352,7 @@ const MUTANTS = [
   { name: 'sub_of_sub_allowed', file: 'server.mjs', test: TEAM_TESTS, check: TM7,
     edits: [["if (parent.parent != null) refuse(400, 'sub_of_sub');", '/* planted: sub-tasks of sub-tasks */']] },
   { name: 'cancel_no_cascade', file: 'server.mjs', test: TEAM_TESTS, check: TM8,
-    edits: [["for (const s of q(\"SELECT * FROM cards WHERE parent = ? AND status IN ('antri','jalan','tunggu','bukti') ORDER BY id\").all(c.id)) {", 'for (const s of []) {']] },
+    edits: [["for (const s of q(\"SELECT * FROM cards WHERE parent = ? AND status IN ('usul','antri','jalan','tunggu','bukti') ORDER BY id\").all(c.id)) {", 'for (const s of []) {']] },
   { name: 'parent_title_leaks', file: 'server.mjs', test: TEAM_TESTS, check: TM9,
     edits: [['WHERE c.id = ANY(?::bigint[]) AND ${v.sql}`).all(pids, ...v.args)', 'WHERE c.id = ANY(?::bigint[])`).all(pids)']] },
   { name: 'subtask_list_leaks', file: 'server.mjs', test: TEAM_TESTS, check: TM9,
@@ -375,9 +377,8 @@ const MUTANTS = [
     edits: [['      if (pid !== pic && !(p && p.active)) continue;', '      /* planted: a member who left still counts */']] },
   { name: 'cascade_copies_reason', file: 'server.mjs', test: TEAM_TESTS, check: TM8,
     edits: [["me.id, 'cancel', { parent_cancelled: true });", "me.id, 'cancel', { reason, parent_cancelled: true });"]] },
-  // v1.6.2: only the requester or a director adds sub-tasks
-  { name: 'team_adds_sub', file: 'server.mjs', test: TEAM_TESTS, check: TM7,
-    edits: [["if (!(isDir(me) || parent.requester === me.id)) refuse(403, 'forbidden');", "if (!(isDir(me) || parent.requester === me.id || teamOf(parent).includes(me.id))) refuse(403, 'forbidden');"]] },
+  // v1.6.2: only the requester or a director adds sub-tasks straight away (team_adds_sub retired in v1.7.30: the team
+  // may add one now, as a proposal; the proposal_* mutants below hold that half)
   { name: 'team_offered_sub', file: 'server.mjs', test: TEAM_TESTS, check: TM7,
     edits: [['sub: c.parent == null && (req || dir) &&', 'sub: c.parent == null && (own || req || dir) &&']] },
   // v1.6.1: sub-tasks made with Tugas baru
@@ -391,6 +392,17 @@ const MUTANTS = [
     edits: [['subViewers = viewers.filter((p) => p !== sc.owner);', 'subViewers = [];']] },
   { name: 'new_sub_on_a_sub', file: 'server.mjs', test: TEAM_TESTS, check: TM11,
     edits: [["      if (parent && body.subtasks.length) refuse(400, 'sub_of_sub');", '      /* planted: sub-tasks on a sub-task */']] },
+  // v1.7.30: the PIC and team propose sub-tasks to the parent's Pemberi
+  { name: 'proposal_not_forced', file: 'server.mjs', test: PB_TESTS, check: PB8,
+    edits: [['const subProposal = !!parent && !isDir(me) && parent.requester !== me.id;', 'const subProposal = false; // planted']] },
+  { name: 'proposal_hidden_from_parent_team', file: 'server.mjs', test: PB_TESTS, check: PB8,
+    edits: [['" OR c.parent IN (SELECT u.id FROM cards u WHERE', '" OR false AND c.parent IN (SELECT u.id FROM cards u WHERE']] },
+  { name: 'proposal_frees_proof', file: 'server.mjs', test: PB_TESTS, check: PB8,
+    edits: [["FROM cards WHERE parent = ? AND status IN ('usul','antri','jalan','tunggu','bukti')\").get(c.id).n;", "FROM cards WHERE parent = ? AND status IN ('antri','jalan','tunggu','bukti')\").get(c.id).n;"]] },
+  { name: 'proposal_outlives_cancel', file: 'server.mjs', test: PB_TESTS, check: PB8,
+    edits: [["AND status IN ('usul','antri','jalan','tunggu','bukti') ORDER BY id", "AND status IN ('antri','jalan','tunggu','bukti') ORDER BY id"]] },
+  { name: 'proposal_offered_to_anyone', file: 'server.mjs', test: PB_TESTS, check: PB8,
+    edits: [['sub_propose: c.parent == null && own &&', 'sub_propose: c.parent == null &&']] },
 ];
 
 function count(hay, needle) { let n = 0, i = 0; while ((i = hay.indexOf(needle, i)) >= 0) { n++; i += needle.length; } return n; }

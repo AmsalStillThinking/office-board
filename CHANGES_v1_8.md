@@ -419,3 +419,77 @@ Page. Not on the Lainnya page anymore". Screen files only (`app.js`, `style.css`
   26 checks fail; its position: 38; the icons centred as before: 60).
 - `server.test.mjs` was not run (the server is unchanged). `browser_check.py`'s tab lists, out of date since v1.7.23,
   are further off now; not run, not changed. Not tried on a real phone. After the update everyone reloads once.
+
+## v1.8.12 (2 Dec 2026): the office board's v1.7.30 to v1.7.35
+
+Asked by the app owner on 2 Dec 2026, over the list of what the office board (`F:\Office Board`) had and this copy
+did not: "Update this to Office Board Hosting". The office board's own log of these versions is not in this
+repository, so what they do is written here.
+
+- **Sub-task proposals (v1.7.30).** On a task's page its PIC and the people on its team get "+ Sub-tugas" too (until
+  now only its Pemberi and the directors). The form is the same with the line "<Pemberi> perlu menyetujui sub-tugas
+  ini dulu. Anda PIC-nya. ..."; the PIC field is locked to the one adding it, and Tim and Lampiran are hidden. The
+  sub-task waits (status `usul`) for the task's Pemberi, whatever the request names: Setujui or Tolak under "Perlu
+  persetujuan Anda" (a director may only Tolak; the one who added it may Tarik usulan). While it waits it is seen by
+  that Pemberi, the one who added it, the task's PIC and team, and the directors; it holds back the task's proof
+  ("Selesaikan dulu {n} sub-tugas yang masih terbuka"); cancelling the task cancels it. The Pemberi and the
+  directors still add sub-tasks straight away.
+- **Setujui starts the task (v1.7.31).** Approving a proposed task or sub-task puts it in Jalan with its start time,
+  as if its PIC had pressed Mulai. If the PIC already runs the limit it is approved and waits in Antri for their
+  Mulai; the Setujui is never refused for that. The history reads "Disetujui dan dimulai" or "Disetujui".
+- **The bell keeps what still needs action (v1.7.31, v1.7.34).** Every task not started yet (Antri) that I am the PIC
+  of or on the team of is listed and counted until someone on it presses Mulai (or it is cancelled or moved): "<name>
+  membuat tugas untuk Anda, belum dimulai", or "Tugas Anda belum dimulai" when I made it myself or a routine did. A
+  task whose Pemberi I am stays the same way until I decide: proof sent and not yet Terima or Minta koreksi ("<name>
+  mengirim bukti, menunggu konfirmasi Anda"), and a proposal not yet Setujui or Tolak ("<name> mengusulkan tugas /
+  sub-tugas, perlu persetujuan Anda"). Only the Pemberi named, not a director in their place. Opening the bell does
+  not take these away; comments still leave once seen. The one-time "membuat tugas untuk Anda" item is gone: the
+  listing replaces it (`notif_create` left the dictionary).
+- **Remove your own proof item (v1.7.33).** A Hapus button beside a proof item (comment, file or link) under Bukti,
+  for the person who added it only, while the task still takes proof and the item has not gone out with Submit.
+  After Minta koreksi the items that were sent stay. No confirmation step. The item is deleted for good, a file from
+  the disk too; the history keeps that it was added, gains "Bukti dihapus" and no longer shows its name; a removed
+  comment leaves the bell. Server: action `unsend` with `{ evidence: id }`; each proof row carries `unsend: true`
+  for the viewer who may remove it. Attachments (lampiran) are not covered.
+- **"Kirim bukti" reads "Submit" (v1.7.34)**, in both languages. Sentences that only say proof is sent ("kirim
+  bukti" in the SOP text, "Bukti dikirim" in the history) are unchanged. The tutorial videos still show and say
+  "Kirim bukti".
+- **A task and its sub-tasks count as one (v1.7.35).** Running tasks are counted by family, per person: someone
+  running a task and three of its sub-tasks has 1, not 4; someone running only a sub-task has 1, and more sub-tasks
+  of that same task add nothing. Mulai, Lanjutkan, Setujui, a new PIC or team member on a running task, the "Jalan
+  n/3" heading on Papan Saya and Angka's running number all use it. A sub-task added straight away (by the Pemberi or
+  a director) to a task that has been started (Jalan, or on hold after starting) starts at once; if its PIC or
+  someone on its team has no room it waits in Antri, in their bell. Its PIC and team get one bell item, "<name>
+  membuat sub-tugas untuk Anda, sudah berjalan", which leaves once seen; the history says "Dibuat dan langsung
+  berjalan". Sub-tasks made before this version keep their status; Tugas baru's sub-tasks still wait.
+- **Short bell items start at the left edge (v1.7.32)**: `.notif-item` no longer inherits a button's centring.
+- **The printed sheet.** `make_sop_sheet.py` named the button "Kirim bukti", a word the dictionary no longer has, so
+  its build refused ("words not in the app dictionary"). It names "Submit" now and the sheet is rebuilt: step 4 says
+  "lalu tekan Submit", and SOP 1 carries the "(sebuah tugas dan sub-tugasnya dihitung satu)" of the dictionary. Two
+  lines of `SOP_Papan_Tugas_Kantor.html` changed. The office board's own script still names the old word.
+- **How it was brought over.** One three-way merge of the office board's changes since its v1.7.29 (commits 208aeee
+  to 6b52ab2 there) onto v1.8.11: no conflict in the code, the tests, HANDOVER, the plan or the spec, and for each of
+  those 11 files the lines added and removed are the same numbers as in the office board. Its `CHANGES_v1_7.md` was
+  not taken. The code comments name v1.7.30 to v1.7.35, as there. No database change. The server changed, so the
+  board is restarted (the VPS `update` does it).
+- **After the update** everyone reloads the board once: a page loaded before it words the new bell items with its
+  old texts (a task not started yet as "membuat tugas untuk Anda", proof waiting for a Pemberi as a comment; read
+  from the code, not seen on a screen). At the
+  restart everyone with a task in Antri finds it in the bell, and a Pemberi finds the proof and proposals waiting for
+  them. How many that is on the VPS was not read from this PC.
+- **Checks here, all without a server, database or browser:** the six changed code and test files parse (`node
+  --check`); the dictionary has the same 412 keys and placeholders in id and en, the 12 new keys are in both, and
+  every key `app.js` names outright is in it; the staff sheet at v1.8.11 equalled a fresh build before the change
+  (same hash) and builds again after it; this copy's `app.js` has no second place that draws a bell item, a proof
+  list, "+ Sub-tugas" or the "Jalan n/3" heading (the same count of such lines as the office board's file); of the
+  155 mutants, every anchor is found exactly once except three that were stale before this version too
+  (`history_viewer_counts`, `todo_edit_any_person`, `todo_description_dropped`).
+- **NOT run here: any test, any mutant, any browser look.** `team.test.mjs`, `pemberi.test.mjs` and
+  `notif.test.mjs` carry the new and rewritten tests and sign in through `helpers.mjs` (username and password
+  here); none of them, nor `server.test.mjs`, has run against this version. In the office board, with its own
+  sign-in, these passed when their version was made: the proposal tests PB8 and TM7, the bell tests NT1 to NT8, PB9,
+  and alone TM14 (remove a proof item), NT9 (the Pemberi's bell) and TM15 (the family count). Never run in either place: NT7 as
+  rewritten for v1.7.34, the older limit tests in `server.test.mjs`, `team.test.mjs` and `pemberi.test.mjs` after the
+  family count, and every mutant of these versions. The new tests were never seen failing against the older code.
+- **Not seen on a phone:** the Hapus button beside a proof item (it takes the general small button's 40 px, not
+  measured), the proposal form in Tugas baru's paired layout, and the longer bell texts at 320 px.

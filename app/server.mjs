@@ -93,7 +93,13 @@ export function createApp(opts) {
   // v1.6: one visibility rule for the whole server, the SQL one in visibleClause
   const canSee = (me, c) => { const v = visibleClause(me); return !!q(`SELECT 1 AS x FROM cards c WHERE c.id = ? AND ${v.sql}`).get(c.id, ...v.args); };
   // v1.6: a task in jalan counts for its PIC and for every member of its team (R2)
-  const activeCount = (person) => q("SELECT COUNT(*) AS n FROM cards c WHERE c.status = 'jalan' AND (c.owner = ? OR EXISTS (SELECT 1 FROM card_people cp WHERE cp.card = c.id AND cp.person = ? AND cp.kind = 'member'))").get(person, person).n;
+  // v1.7.35 (the app owner, 1 Dec 2026: "1 parent task have 3 subtask, dont count the active task as 4 running task,
+  // count it as 1 task only"; they chose the per-person rule): a task and its sub-tasks count once for each person
+  // running any card of them, so running cards are counted by family (the parent's id, or their own). `family` leaves
+  // one family out: the one a start or a change is about, which adds nothing for someone already counted in it.
+  const activeCount = (person, family = 0) => q(`SELECT COUNT(DISTINCT COALESCE(c.parent, c.id)) AS n FROM cards c WHERE c.status = 'jalan'
+    AND COALESCE(c.parent, c.id) <> ? AND (c.owner = ? OR EXISTS (SELECT 1 FROM card_people cp WHERE cp.card = c.id AND cp.person = ? AND cp.kind = 'member'))`).get(family, person, person).n;
+  const familyOf = (c) => c.parent ?? c.id;
   const pubPerson = (p) => ({ id: p.id, name: p.name, nick: p.nick, role: p.role, keeper: p.keeper, active: p.active });
   // v1.6: the people on a task besides its PIC ('member'), and the people picked to see a private one ('viewer')
   const peopleOf = (cardId, kind) => q('SELECT person FROM card_people WHERE card = ? AND kind = ? ORDER BY person').all(cardId, kind).map((r) => r.person);
@@ -131,12 +137,14 @@ export function createApp(opts) {
     if (isDir(me)) return { sql: '1 = 1', args: [] };
     // v1.6: also its team and picked people, and for a sub-task the parent's PIC, team and requester (the parent closes
     // after its sub-tasks, so they always see what holds it back). v1.6.8: a task waiting for its Pemberi's approval
-    // ('usul') is seen by that Pemberi and the Penerima who added it (its PIC) only, until it is approved.
+    // ('usul') is seen by that Pemberi and the Penerima who added it (its PIC) only, until it is approved. v1.7.30: a
+    // waiting sub-task also by its parent's PIC and team, because it holds back the parent's proof.
     return {
       sql: '(c.private = 0 OR c.owner = ? OR c.requester = ? OR EXISTS (SELECT 1 FROM card_people cp WHERE cp.card = c.id AND cp.person = ?)' +
         " OR EXISTS (SELECT 1 FROM cards p WHERE p.id = c.parent AND (p.owner = ? OR p.requester = ? OR EXISTS (SELECT 1 FROM card_people pp WHERE pp.card = p.id AND pp.person = ? AND pp.kind = 'member'))))" +
-        " AND (c.status <> 'usul' OR c.owner = ? OR c.requester = ?)",
-      args: [me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id],
+        " AND (c.status <> 'usul' OR c.owner = ? OR c.requester = ?" +
+        " OR c.parent IN (SELECT u.id FROM cards u WHERE u.owner = ? OR EXISTS (SELECT 1 FROM card_people um WHERE um.card = u.id AND um.person = ? AND um.kind = 'member')))",
+      args: [me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id],
     };
   }
   // pending: the tasks waiting for a Pemberi's approval (v1.6.8), which are on no office board and never age
@@ -206,12 +214,12 @@ export function createApp(opts) {
   // every person given (a task's whole team, a member who left excepted). The refusal names the full person, except
   // one's own limit and a director's start on the PIC's, which keep the sentence they had before v1.6. Known: a named
   // refusal can hint that a teammate runs private tasks the asker cannot see (inherent in the team rule).
-  function checkLimit(me, people, body, pic) {
+  function checkLimit(me, people, body, pic, family) { // v1.7.35: the family the card belongs to (familyOf)
     const st = settings();
     for (const pid of people) {
       const p = getPerson(pid);
       if (pid !== pic && !(p && p.active)) continue;
-      const n = activeCount(pid);
+      const n = activeCount(pid, family);
       if (n >= st.maxActive) {
         const reason = str(body.reason, 1000);
         if (isDir(me) && reason) return { override: true, reason, active: n };
@@ -518,8 +526,9 @@ export function createApp(opts) {
       parent = /^[1-9]\d{0,11}$/.test(pid) ? getCard(Number(pid)) : null;
       if (!parent || !canSee(me, parent)) refuse(404, 'not_found');
       // who may add comes first, so that "this is a sub-task" is told only to people who may add to it.
-      // v1.6.2 (owner, 23 Nov 2026): only the task's requester (Pemberi) or a director adds sub-tasks, not its PIC or team.
-      if (!(isDir(me) || parent.requester === me.id)) refuse(403, 'forbidden');
+      // v1.6.2 (owner, 23 Nov 2026): only the task's requester (Pemberi) or a director adds sub-tasks straight away.
+      // v1.7.30 (the app owner, 30 Nov 2026): its PIC and team may add one too, as a proposal to that Pemberi (below).
+      if (!(isDir(me) || parent.requester === me.id || teamOf(parent).includes(me.id))) refuse(403, 'forbidden');
       if (parent.parent != null) refuse(400, 'sub_of_sub');
       if (!['antri', 'jalan', 'tunggu'].includes(parent.status)) refuse(409, 'bad_state');
     }
@@ -531,16 +540,27 @@ export function createApp(opts) {
     // (Until v1.7.11 this also kept a Pemberi put on the team from letting anyone's proof close it, R4.) v1.7.7 (the app
     // owner, 26 Nov 2026): who may see it is the Penerima's to say when adding it. The people picked are viewers, never
     // the team, and see it only after Setujui (visibleClause); changing it later stays the Pemberi's ('viewers').
-    const requester = body.requester === undefined || body.requester === null || body.requester === '' ? me : getPerson(str(body.requester, 40));
+    // v1.7.30: a sub-task from the parent's PIC or team is always a proposal to the parent's Pemberi, whatever the
+    // request names; the same rules hold (they are its PIC, no team).
+    const subProposal = !!parent && !isDir(me) && parent.requester !== me.id;
+    const requester = subProposal ? getPerson(parent.requester)
+      : body.requester === undefined || body.requester === null || body.requester === '' ? me : getPerson(str(body.requester, 40));
     if (!requester || !requester.active) refuse(400, 'need_requester');
     const proposal = requester.id !== me.id;
     if (proposal && owner.id !== me.id) refuse(400, 'propose_own');
-    if (proposal && (members.length || parent || (Array.isArray(body.subtasks) && body.subtasks.length))) refuse(400, 'propose_plain');
+    if (proposal && (members.length || (parent && !subProposal) || (Array.isArray(body.subtasks) && body.subtasks.length))) refuse(400, 'propose_plain');
     // the PIC, the Pemberi (one of them is me) and the team always see it: not stored as viewers
     const viewers = (priv ? peopleList(body.viewers) : []).filter((p) => p !== owner.id && p !== requester.id && !members.includes(p));
+    // v1.7.35 (the app owner, 1 Dec 2026: "If the parent task has been started, the subtask should be autostarted too
+    // when its created"): a sub-task added straight away (not a proposal) to a started task (Jalan, or on hold after
+    // it started) starts at once, unless its PIC or someone on its team has no room left for it; then it waits in
+    // Antri, in their bell, as Setujui does since v1.7.31 (the limit holds). Its family is the parent's (activeCount).
+    const st = settings();
+    const runNow = !!parent && !proposal && ['jalan', 'tunggu'].includes(parent.status) &&
+      [owner.id, ...members].every((p) => activeCount(p, parent.id) < st.maxActive);
     const card = {
       title, body: str(body.body, 5000), requester: requester.id, owner: owner.id, due: body.due, hard: body.hard ? 1 : 0,
-      type, source: body.source, private: priv, status: proposal ? 'usul' : 'antri',
+      type, source: body.source, private: priv, status: proposal ? 'usul' : runNow ? 'jalan' : 'antri', ...(runNow ? { started_at: now() } : {}),
     };
     // v1.6.1: sub-tasks made together with a new task (Tugas baru). Each row needs a title, an active PIC and a date;
     // every row is checked before anything is written, so a bad row never leaves a half-made task. A row has no type
@@ -557,8 +577,8 @@ export function createApp(opts) {
         return { status: 'antri', title: subTitle, body: '', requester: me.id, owner: subOwner.id, due: row.due, hard: 0, type, source: body.source, private: priv };
       });
     }
-    const insertCard = (c, parentId) => Number(q(`INSERT INTO cards(title, body, requester, owner, due, hard, type, source, private, status, created_at, parent)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`).run(c.title, c.body, c.requester, c.owner, c.due, c.hard, c.type, c.source, c.private, c.status, now(), parentId).lastInsertRowid);
+    const insertCard = (c, parentId) => Number(q(`INSERT INTO cards(title, body, requester, owner, due, hard, type, source, private, status, created_at, parent, started_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`).run(c.title, c.body, c.requester, c.owner, c.due, c.hard, c.type, c.source, c.private, c.status, now(), parentId, c.started_at ?? null).lastInsertRowid);
     const id = tx(() => {
       const cid = insertCard(card, parent ? parent.id : null);
       for (const p of members) q("INSERT INTO card_people(card, person, kind) VALUES (?,?,'member')").run(cid, p);
@@ -659,7 +679,7 @@ export function createApp(opts) {
         closed: closed.length, on_time: closed.filter((c) => R.isOnTime(c)).length, on_time_pct: R.pct(closed.filter((c) => R.isOnTime(c)).length, closed.length),
         confirmed: confirmed.length, first_time: confirmed.filter((c) => c.koreksi === 0).length, first_time_pct: R.pct(confirmed.filter((c) => c.koreksi === 0).length, confirmed.length),
         busuk_now: mine.filter((c) => R.ageing(c, td, st) === 'busuk').length,
-        active_now: mine.filter((c) => c.status === 'jalan').length, max_active: st.maxActive,
+        active_now: new Set(mine.filter((c) => c.status === 'jalan').map(familyOf)).size, max_active: st.maxActive, // v1.7.35: by family
         wait_director_median: R.median(waits), wait_director_n: waits.length,
       };
     };
@@ -839,16 +859,26 @@ export function createApp(opts) {
 
   // v1.7.24: the bell (the app owner's ask: "a new Comment to their task, or create a new task for them"). What rings
   // for a person, newest first, read from the events log: a comment someone else wrote on a task they are the PIC of,
-  // on the team of or the Pemberi of; and a task someone else made naming them as its PIC or on its team (the people
-  // its create event names, so being put on the team later is not one; a routine's tasks have no actor, and a NULL
-  // actor never passes `actor <> me`, so they do not ring). Only tasks they can still see, so a
+  // on the team of or the Pemberi of; and a task someone else made naming them as its PIC or on its team (until
+  // v1.7.31, which lists every task of theirs not started yet instead, below). Only tasks they can still see, so a
   // private task they were taken off drops out. people.notif_seen_id (never sent) says which are new.
   // The detail is matched here, not with ::jsonb in SQL: a "\u0000" in any event's detail (a pasted reason is kept
   // only there) would make that cast throw, and with it /api/me for everyone. JSON.parse reads it.
-  // ponytail: reads every comment and create event since the mark (a few hundred here); a narrower query when it grows.
+  // ponytail: reads every evidence and create event since the mark (a few hundred here); a narrower query when it grows.
+  // v1.7.31 (the app owner, 1 Dec 2026: "The Outstanding Task should be on Notification, until its clicked Mulai"):
+  // a task for me is no longer a one-time ring. Every task not started yet ('antri') that I am the PIC of or on the
+  // team of is listed whatever the mark says, until someone presses Mulai (or it is cancelled or moved to someone
+  // else): whoever made it, a routine and I myself included. Its create event no longer rings on its own, or it would
+  // come back as new once Mulai took the task off the list. It carries that event's id, so a page from before this
+  // change, which marks up to the first item, still marks only what it drew.
+  // v1.7.34 (the app owner, 1 Dec 2026: "Make a notification for Pemberi Tugas, if they haven't confirm the task yet",
+  // and they picked both cases): a task waiting for its Pemberi's decision stays in their bell the same way, until
+  // they decide: proof sent and not yet accepted or sent back ('bukti', shown as of its latest proof), and a task a
+  // Penerima proposed, not yet approved or turned down ('usul', with or without a parent). This replaces v1.7.30's
+  // one-time ring for a proposed sub-task, which would otherwise show twice (both carry its create event's id).
   function notifRows(me, sinceId, limit) {
     const v = visibleClause(me);
-    const rows = q(`SELECT e.id, e.card, e.actor, e.at, e.kind, e.detail, c.title, c.owner, c.requester,
+    const rows = q(`SELECT e.id, e.card, e.actor, e.at, e.kind, e.detail, c.title, c.owner, c.requester, c.parent,
         EXISTS (SELECT 1 FROM card_people r WHERE r.card = c.id AND r.person = ? AND r.kind = 'member') AS on_team
       FROM events e JOIN cards c ON c.id = e.card
       WHERE e.id > ? AND e.actor <> ? AND e.kind IN ('evidence', 'create') AND ${v.sql} ORDER BY e.id DESC`).all(me.id, sinceId, me.id, ...v.args);
@@ -856,13 +886,27 @@ export function createApp(opts) {
     for (const e of rows) {
       let after;
       try { after = JSON.parse(e.detail).after || {}; } catch { continue; }
-      const rings = e.kind === 'evidence'
-        ? after.kind === 'comment' && (e.owner === me.id || e.requester === me.id || e.on_team)
-        : after.owner === me.id || (Array.isArray(after.members) && after.members.includes(me.id));
+      // v1.7.35 (the app owner chose it, 1 Dec 2026): a sub-task that started itself never waits for Mulai, so its PIC
+      // and team get one ordinary item for it (seen, it leaves), as a task made for them did before v1.7.31
+      const rings = e.kind === 'create' ? after.status === 'jalan' && e.parent != null && (e.owner === me.id || e.on_team)
+        : after.kind === 'comment' && (e.owner === me.id || e.requester === me.id || e.on_team) &&
+        (after.evidence == null || !!q('SELECT 1 AS x FROM evidence WHERE id = ?').get(after.evidence)); // v1.7.33: not a removed one
       if (rings) out.push({ ...e, after });
       if (out.length >= limit) break;
     }
-    return out;
+    const todo = q(`SELECT COALESCE(e.id, 0) AS id, c.id AS card, e.actor, COALESCE(e.at, c.created_at) AS at, c.title FROM cards c
+      LEFT JOIN events e ON e.id = (SELECT MIN(x.id) FROM events x WHERE x.card = c.id AND x.kind = 'create')
+      WHERE c.status = 'antri' AND (c.owner = ? OR EXISTS (SELECT 1 FROM card_people r WHERE r.card = c.id AND r.person = ? AND r.kind = 'member'))
+        AND ${v.sql}`).all(me.id, me.id, ...v.args);
+    for (const t of todo) out.push({ ...t, kind: 'create', after: {}, todo: true });
+    const wait = q(`SELECT COALESCE(e.id, 0) AS id, c.id AS card, e.actor, COALESCE(e.at, c.created_at) AS at, c.title, c.status, c.parent FROM cards c
+      LEFT JOIN events e ON e.id = (SELECT MAX(x.id) FROM events x WHERE x.card = c.id AND x.kind = CASE c.status WHEN 'bukti' THEN 'proof' ELSE 'create' END)
+      WHERE c.requester = ? AND c.status IN ('bukti', 'usul') AND ${v.sql}`).all(me.id, ...v.args);
+    for (const w of wait) {
+      const usul = w.status === 'usul';
+      out.push({ ...w, kind: usul ? 'create' : 'proof', after: {}, propose: usul && w.parent != null, wait: usul ? 'approve' : 'proof' });
+    }
+    return out.sort((x, y) => y.id - x.id).slice(0, limit);
   }
   const notifSeen = (me) => q('SELECT notif_seen_id AS s FROM people WHERE id = ?').get(me.id).s;
   function notifNew(me) { return notifRows(me, notifSeen(me), 100).length; } // the screen shows 99+ past 99
@@ -870,9 +914,12 @@ export function createApp(opts) {
   // v1.7.27: the list holds only what is not seen yet (the app owner: once seen, it leaves the list), the newest 100
   // like the count. The screen marks them seen once it has drawn them (POST .../seen), so a list that never arrived
   // takes nothing away. ponytail: past 100 unseen, the older ones go with the mark; a page of them if that ever happens.
+  // v1.7.31: plus the tasks not started yet (todo: true), which the mark does not take away. v1.7.34: and the tasks
+  // waiting for my decision as their Pemberi (wait: 'proof' or 'approve'), which it does not take away either.
   add('GET', '/api/notifications', (ctx) => {
     send(ctx.res, 200, { items: notifRows(ctx.me, notifSeen(ctx.me), 100).map((e) => ({ id: e.id, card: e.card, title: e.title, actor: e.actor, at: e.at,
-      kind: e.kind === 'create' ? 'create' : 'comment', text: e.kind === 'create' ? '' : String(e.after.name || '') })) });
+      kind: e.kind === 'create' ? 'create' : 'comment', propose: !!e.propose, todo: !!e.todo, wait: e.wait || null,
+      text: e.kind === 'evidence' ? String(e.after.name || '') : '' })) });
   });
   // up to the newest one drawn; never past the newest event (so a bad number cannot hide the ones still to come)
   add('POST', '/api/notifications/seen', async (ctx) => {
@@ -1010,15 +1057,22 @@ export function createApp(opts) {
   function cardDetail(ctx, id) {
     const me = ctx.me;
     const c = cardForViewer(ctx, id);
-    const evidence = q('SELECT id, kind, purpose, name, mime, size, url, "by", at FROM evidence WHERE card = ? ORDER BY id').all(c.id)
-      .map((e) => (e.kind === 'file' ? { ...e, url: null } : e));
-    const events = q('SELECT id, actor, at, kind, detail FROM events WHERE card = ? ORDER BY id').all(c.id).map((e) => ({ ...e, detail: JSON.parse(e.detail) }));
+    const items = q('SELECT id, kind, purpose, name, mime, size, url, "by", at FROM evidence WHERE card = ? ORDER BY id').all(c.id);
+    const live = new Set(items.map((e) => e.id));
+    const events = q('SELECT id, actor, at, kind, detail FROM events WHERE card = ? ORDER BY id').all(c.id).map((e) => {
+      const d = JSON.parse(e.detail);
+      if (e.kind === 'evidence' && d.after && d.after.evidence != null && !live.has(Number(d.after.evidence))) delete d.after.name; // v1.7.33: removed
+      return { ...e, detail: d };
+    });
     const td = today(), st = settings();
     const out = decorate(withPeople(me, [c])[0], td, st);
     // v1.6: only the sub-tasks this viewer may see
     const v = visibleClause(me);
     const subtasks = withPeople(me, q(`SELECT c.* FROM cards c WHERE c.parent = ? AND ${v.sql} ORDER BY c.id`).all(c.id, ...v.args)).map((s) => decorate(s, td, st));
-    send(ctx.res, 200, { card: out, viewers: peopleOf(c.id, 'viewer'), subtasks, evidence, events, can: permissions(me, c, [c.owner, ...out.members]) });
+    const can = permissions(me, c, [c.owner, ...out.members]), sent = sentUpTo(c.id);
+    // v1.7.33: `unsend` marks the proof items this viewer may remove (their own, not sent yet: the 'unsend' action's rule)
+    const evidence = items.map((e) => ({ ...e, url: e.kind === 'file' ? null : e.url, unsend: can.evidence && e.purpose === 'bukti' && e.by === me.id && e.id > sent }));
+    send(ctx.res, 200, { card: out, viewers: peopleOf(c.id, 'viewer'), subtasks, evidence, events, can });
   }
 
   function permissions(me, c, team = teamOf(c)) {
@@ -1034,6 +1088,8 @@ export function createApp(opts) {
       // v1.6
       team: (req || dir) && movable, viewers: req || dir, // v1.6.3: the team is the requester's choice too, not the PIC's
       sub: c.parent == null && (req || dir) && ['antri', 'jalan', 'tunggu'].includes(c.status), // v1.6.2: not the PIC or team
+      // v1.7.30: the PIC and team propose one instead; it waits for this task's Pemberi
+      sub_propose: c.parent == null && own && !req && !dir && ['antri', 'jalan', 'tunggu'].includes(c.status),
       // v1.6.8: a task waiting for approval: its Pemberi approves; the Pemberi, a director or the Penerima ends it
       approve: req && c.status === 'usul', reject: (req || dir || c.owner === me.id) && c.status === 'usul',
     };
@@ -1044,12 +1100,17 @@ export function createApp(opts) {
   const isOwnProof = (me, c, team = teamOf(c)) => team.includes(me.id) && me.id !== c.requester;
   const onTeam = (me, c) => teamOf(c).includes(me.id);
   const highestEvidence = (cardId) => q('SELECT COALESCE(MAX(id), 0) AS m FROM evidence WHERE card = ?').get(cardId).m;
+  // FX12, v1.7.33: the newest evidence id the last Minta koreksi saw; the proof items up to it went out with a Kirim bukti
+  const sentUpTo = (cardId) => {
+    const last = q("SELECT detail FROM events WHERE card = ? AND kind = 'return' ORDER BY id DESC LIMIT 1").get(cardId);
+    return last ? Number(JSON.parse(last.detail).evidence_max || 0) : 0;
+  };
 
   const ACTIONS = new Map();
   ACTIONS.set('start', (me, c, body) => {
     if (!(onTeam(me, c) || isDir(me))) refuse(403, 'forbidden');
     if (c.status !== 'antri') refuse(409, 'bad_state');
-    const ov = checkLimit(me, teamOf(c), body, c.owner);
+    const ov = checkLimit(me, teamOf(c), body, c.owner, familyOf(c));
     changeCard(c, { status: 'jalan', started_at: c.started_at ?? now() }, me.id, ov ? 'override' : 'start', ov ? { reason: ov.reason, active_before: ov.active } : undefined);
   });
   ACTIONS.set('block', (me, c, body) => {
@@ -1065,7 +1126,7 @@ export function createApp(opts) {
   ACTIONS.set('unblock', (me, c, body) => {
     if (!(onTeam(me, c) || isDir(me))) refuse(403, 'forbidden');
     if (c.status !== 'tunggu') refuse(409, 'bad_state');
-    const ov = checkLimit(me, teamOf(c), body, c.owner);
+    const ov = checkLimit(me, teamOf(c), body, c.owner, familyOf(c));
     changeCard(c, { status: 'jalan', waiting_on: null, waiting_note: null, waiting_since: null }, me.id, 'unblock', ov ? { override: true, reason: ov.reason } : undefined);
   });
   ACTIONS.set('link', (me, c, body) => {
@@ -1092,19 +1153,37 @@ export function createApp(opts) {
       writeEvent(c.id, me.id, 'evidence', { after: { evidence: Number(info.lastInsertRowid), kind: 'comment', purpose, name: text.slice(0, 200) } });
     });
   });
+  // v1.7.33 (the app owner, 1 Dec 2026: "unsend the Proof", and "if it was Kirim Bukti user cant unsend it"): the person
+  // who added a proof item (comment, file or link) removes it for good while the task still takes proof and the item
+  // has not gone out with a Kirim bukti (after a Minta koreksi, the items that were sent stay). The events log is
+  // append-only: it keeps the add and gets an 'unsend'; the task panel and the bell stop showing the item's name.
+  ACTIONS.set('unsend', (me, c, body) => {
+    const eid = Number(body.evidence);
+    const e = Number.isSafeInteger(eid) && eid > 0 ? q('SELECT * FROM evidence WHERE id = ? AND card = ?').get(eid, c.id) : null;
+    if (!e) refuse(404, 'not_found');
+    if (e.purpose !== 'bukti' || e.by !== me.id) refuse(403, 'forbidden');
+    assertEvidenceAllowed(me, c, 'bukti');
+    if (e.id <= sentUpTo(c.id)) refuse(409, 'bad_state');
+    tx(() => {
+      q('DELETE FROM evidence WHERE id = ?').run(e.id);
+      writeEvent(c.id, me.id, 'unsend', { after: { evidence: e.id, kind: e.kind } });
+    });
+    if (/^[0-9a-f]{32}$/.test(e.stored || '')) {
+      try { fs.rmSync(path.join(filesDir, String(c.id), e.stored), { force: true }); } catch { /* a failed delete leaves the file on disk, unreachable: no row names it */ }
+    }
+  });
   ACTIONS.set('proof', (me, c) => {
     const team = teamOf(c);
     if (!(team.includes(me.id) || isDir(me))) refuse(403, 'forbidden');
     if (c.status !== 'jalan') refuse(409, 'bad_state');
-    // v1.6: a task closes after its sub-tasks (the owner's decision, 21 Nov 2026)
-    const subs = q("SELECT COUNT(*) AS n FROM cards WHERE parent = ? AND status IN ('antri','jalan','tunggu','bukti')").get(c.id).n;
+    // v1.6: a task closes after its sub-tasks (the owner's decision, 21 Nov 2026). v1.7.30: a proposed one waits for
+    // the Pemberi's Setujui or Tolak first, so it can never be approved under a task that has already moved on.
+    const subs = q("SELECT COUNT(*) AS n FROM cards WHERE parent = ? AND status IN ('usul','antri','jalan','tunggu','bukti')").get(c.id).n;
     if (subs > 0) refuse(409, 'subtasks_open', { n: subs });
     const proofs = q("SELECT COUNT(*) AS n FROM evidence WHERE card = ? AND purpose = 'bukti'").get(c.id).n;
     if (proofs === 0) refuse(409, 'need_proof');
     if (c.koreksi > 0) { // FX12: after a correction request, at least one proof item added since the last return
-      const last = q("SELECT detail FROM events WHERE card = ? AND kind = 'return' ORDER BY id DESC LIMIT 1").get(c.id);
-      const since = last ? Number(JSON.parse(last.detail).evidence_max || 0) : 0;
-      const fresh = q("SELECT COUNT(*) AS n FROM evidence WHERE card = ? AND purpose = 'bukti' AND id > ?").get(c.id, since).n;
+      const fresh = q("SELECT COUNT(*) AS n FROM evidence WHERE card = ? AND purpose = 'bukti' AND id > ?").get(c.id, sentUpTo(c.id)).n;
       if (fresh === 0) refuse(409, 'need_new_proof');
     }
     const t = now();
@@ -1129,10 +1208,14 @@ export function createApp(opts) {
   });
   // v1.6.8: a task a Penerima added for themselves ('usul') becomes a task only when its Pemberi says yes: the person
   // named, not a director in their place (the owner, 24 Nov 2026), because the Pemberi is the one who judges its proof.
+  // v1.7.31 (the app owner, 1 Dec 2026): it starts at once, as if its PIC had pressed Mulai, unless they already run
+  // the limit; then it waits in Antri for their Mulai (the owner's choice: the limit holds), in their bell meanwhile.
+  // A proposal has no team ('propose_plain'), so its PIC is the only one counted.
   ACTIONS.set('approve', (me, c) => {
     if (c.requester !== me.id) refuse(403, 'forbidden');
     if (c.status !== 'usul') refuse(409, 'bad_state');
-    changeCard(c, { status: 'antri' }, me.id, 'approve');
+    const run = activeCount(c.owner, familyOf(c)) < settings().maxActive; // v1.7.35: a sub-task of a task they run adds nothing
+    changeCard(c, run ? { status: 'jalan', started_at: now() } : { status: 'antri' }, me.id, 'approve');
   });
   // ...or it ends, always with a reason: turned down by its Pemberi or a director (from its link: it is on no list of
   // theirs), or taken back by the Penerima who added it (its PIC).
@@ -1158,7 +1241,7 @@ export function createApp(opts) {
     if (c.status === 'tunggu' && who.id === c.waiting_on) refuse(400, 'owner_is_waited_on'); // FX17c
     // v1.6: a member who becomes the PIC already counts toward the limit, and leaves the member list
     const wasOn = peopleOf(c.id, 'member').includes(who.id);
-    const ov = c.status === 'jalan' && !wasOn ? checkLimit(me, [who.id], body, who.id) : null;
+    const ov = c.status === 'jalan' && !wasOn ? checkLimit(me, [who.id], body, who.id, familyOf(c)) : null;
     tx(() => {
       changeCard(c, { owner: who.id }, me.id, 'owner', { reason: str(body.reason, 1000), ...(ov ? { override: true } : {}) });
       q('DELETE FROM card_people WHERE card = ? AND person = ?').run(c.id, who.id);
@@ -1171,7 +1254,7 @@ export function createApp(opts) {
     tx(() => {
       changeCard(c, { status: 'batal', closed_at: now() }, me.id, 'cancel', { reason });
       // v1.6: its open sub-tasks are cancelled with it. Not with its reason: a sub-task's people may not see the parent.
-      for (const s of q("SELECT * FROM cards WHERE parent = ? AND status IN ('antri','jalan','tunggu','bukti') ORDER BY id").all(c.id)) {
+      for (const s of q("SELECT * FROM cards WHERE parent = ? AND status IN ('usul','antri','jalan','tunggu','bukti') ORDER BY id").all(c.id)) { // v1.7.30: and proposed ones
         changeCard(s, { status: 'batal', closed_at: now() }, me.id, 'cancel', { parent_cancelled: true });
       }
     });
@@ -1185,7 +1268,7 @@ export function createApp(opts) {
     const before = peopleOf(c.id, 'member');
     const next = peopleList(body.members, before).filter((p) => p !== c.owner);
     if (c.status === 'tunggu' && next.includes(c.waiting_on)) refuse(400, 'member_is_waited_on');
-    const ov = c.status === 'jalan' ? checkLimit(me, next.filter((p) => !before.includes(p)), body, null) : null;
+    const ov = c.status === 'jalan' ? checkLimit(me, next.filter((p) => !before.includes(p)), body, null, familyOf(c)) : null;
     tx(() => {
       if (q('UPDATE cards SET status = status WHERE id = ? AND status = ?').run(c.id, c.status).changes !== 1) refuse(409, 'bad_state'); // FX11
       q("DELETE FROM card_people WHERE card = ? AND kind = 'member'").run(c.id);

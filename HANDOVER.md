@@ -53,6 +53,13 @@
 > name is drawn on a phone (the highlighted bottom tab says where you are).
 > v1.8.11 (1 Dec 2026): on a phone, To-Do List and Pengumuman are tabs of the bottom bar, no longer in Lainnya. The bar
 > shows icons, with the name under the tab you are on. A computer looks the same.
+> v1.8.12 (2 Dec 2026): the office board's v1.7.30 to v1.7.35 brought over, on the app owner's word. A task's PIC and
+> team propose sub-tasks for its Pemberi to approve; Setujui starts the task; a task not started yet stays in the bell
+> of its PIC and team until Mulai, and proof or a proposal waiting for a Pemberi stays in theirs until they decide; the
+> person who added a proof item removes it until it is sent; "Kirim bukti" reads "Submit"; a task and its sub-tasks
+> count as one running task per person, and a sub-task added to a started task starts itself. The rule lines in
+> section 5 name those versions: their dates and "the director has not been asked" are the office board's. Read
+> CHANGES_v1_8.md, v1.8.12, for what was and was not checked here.
 
 Prepared 19 Nov 2026 for Amsal, at the director's request: "I want Amsal to improvise this. Please package everything up
 so I can handover to him."
@@ -153,9 +160,16 @@ changing what they say:
    director) the owner is shown as PIC and a card may have a team of other people who may also work it and send its
    proof; a card may have sub-tasks, and it closes after them.
 2. At most 3 cards in "Jalan" per person; the 4th start is refused; a director may override, with a reason, logged.
-   Since v1.6 a running card counts for every person on its team.
+   Since v1.6 a running card counts for every person on its team. Since v1.7.35 (1 Dec 2026, the app owner's decision;
+   the director has not been asked) a task and its sub-tasks count as one for each person running any card of them,
+   and a sub-task added straight to a started task (Jalan or on hold) starts at once, unless someone on it has no room
+   left; then it waits in Antri.
 3. A card closes only with proof (a file, photo or link added as proof; since v1.5, the owner's decision, a written
    comment counts too). A requester's attachment is not proof. A director cannot close without proof either.
+   Since v1.7.33 (1 Dec 2026, the app owner's decision; the director has not been asked) the person who added a
+   proof item may remove it (Hapus) until it goes out with "Submit" (the button was called "Kirim bukti" before
+   v1.7.34); a sent item stays, also after "Minta koreksi". The history keeps that an item was added and removed,
+   without its name.
 4. The person who asked accepts the proof or sends it back with a reason. Nobody judges their own proof, a director
    included. After "Minta koreksi", new proof is required before sending again. A person who asked and is also on the
    task's team closes it with the proof they send themselves; since v1.7.11 (26 Nov 2026, the app owner's decision;
@@ -169,6 +183,16 @@ changing what they say:
    Only the two of them and the directors can open it, and it is listed only for the two of them. It
    becomes an ordinary task only when the Pemberi named presses Setujui. A director cannot approve in their place,
    but may turn it down (Tolak, with a reason, from its link), as the Pemberi may. The Penerima may take it back.
+   Since v1.7.31 (1 Dec 2026, the app owner's decision; the director has not been asked) Setujui also starts it
+   (Jalan), unless its Penerima already runs the limit of tasks at once; then it waits in Antri for their Mulai, as
+   the owner chose, so the limit holds. In the same version every task not started yet stays in the bell of its PIC
+   and team until someone presses Mulai (or it is cancelled or moved), whoever made it.
+   Since v1.7.34 (1 Dec 2026, the app owner's decision; the director has not been asked) a task waiting for its
+   Pemberi stays in that Pemberi's bell the same way until they decide: proof sent and not yet accepted or sent back,
+   and a proposed task (with or without a parent) not yet approved or turned down.
+   Since v1.7.30 (30 Nov 2026, the app owner's decision; the director has not been asked) a task's PIC or someone on
+   its team may add a sub-task to it the same way: it waits for that task's Pemberi, the one adding it is its PIC,
+   the task's PIC and team see it while it waits, and the task's proof cannot be sent until the Pemberi has decided.
 5. Ageing is computed, never edited: Due from the due date, Overdue from 3 working days late; cards with a legal
    deadline (tax, BPJS) are Due 3 working days before. Working days Monday to Saturday, time zone Asia/Makassar.
    The limits are director settings in the app. (Until 22 Nov 2026 the screen called the three states Segar, Layu
@@ -180,7 +204,8 @@ changing what they say:
 9. Private cards are seen only by their owner, their requester and the directors. Since v1.6 also by the card's team
    and by the people its requester picked (only the requester or a director changes that; since v1.7.7 a Penerima
    adding their own task picks them once, when adding it); a sub-task also by its
-   parent's owner, team and requester. The directors still see every private card.
+   parent's owner, team and requester (a sub-task waiting for approval too, since v1.7.30). The directors still see
+   every private card.
 10. Routine templates start switched off; a routine can be switched on only with an active owner; a person who owns
     a running routine cannot be switched off until the routine has another owner. Since v1.7.8 (26 Nov 2026, the
     app owner) a routine can be weekly (one day, Senin to Sabtu) and has a team and Pribadi with picked people, as a

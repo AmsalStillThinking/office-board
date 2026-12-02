@@ -102,7 +102,10 @@ R12 **Audit.** Every state change writes an `events` row (actor, time, kind, bef
   an explicit list or yes/no). Someone who left stays where they were but cannot be added (`bad_people`).
 - Sub-tasks: a card with no parent may get sub-tasks, added by its requester or a direktur (not its PIC or team,
   since v1.6.2 of 23 Nov 2026) while it is in `antri`, `jalan` or `tunggu` (`forbidden` first, then `sub_of_sub`,
-  `bad_state`). A sub-task is a normal
+  `bad_state`). Since v1.7.30 (30 Nov 2026) its PIC or team may add one too, as a proposal: status `usul`, its
+  requester is the parent's requester whatever the request says, its PIC is the one adding it (`propose_own`), no
+  team or inline sub-tasks (`propose_plain`); the parent's PIC and team see it while it waits, it holds back the
+  parent's proof (`subtasks_open`), and cancelling the parent cancels it. A sub-task is a normal
   card. A sub-task of a private card is private (`sub_private`), and making a card private makes its sub-tasks
   private. Sending proof on a card with an open sub-task is refused (`subtasks_open`). Cancelling a card cancels its
   open sub-tasks (their history says so, without the parent's reason). A sub-task shows its parent, and a parent

@@ -32,7 +32,7 @@ async function signedIn() {
   return a;
 }
 
-test('NT1 a new task rings its PIC and its team; not its maker, a viewer, a director or a routine', T, async () => {
+test('NT1 a new task waits in the bell of its PIC and team until Mulai; not its maker, a viewer or a director (v1.7.31)', T, async () => {
   const a = await signedIn();
   for (const w of EVERYONE) assert.equal(await a.count(w), 0, 'nobody starts with a backlog');
   const c = await a.create(DEWI, { owner: EKO, members: [FAJAR], private: true, viewers: [GITA], title: 'Tugas untuk Eko' });
@@ -40,10 +40,16 @@ test('NT1 a new task rings its PIC and its team; not its maker, a viewer, a dire
   assert.equal(await a.count(FAJAR), 1, 'and for the team');
   for (const w of [DEWI, GITA, D1, D2]) assert.equal(await a.count(w), 0, w + ' is not rung');
   const items = await a.bell(EKO);
-  assert.deepEqual(items.map((n) => [n.kind, n.card, n.actor, n.title]), [['create', c, DEWI, 'Tugas untuk Eko']]);
-  assert.equal(await a.count(EKO), 0, 'opening the list marks it seen');
-  assert.deepEqual(await a.list(EKO), [], 'seen, it has left the list');
-  // a sub-task made with the task rings its own PIC
+  assert.deepEqual(items.map((n) => [n.kind, n.todo, n.card, n.actor, n.title]), [['create', true, c, DEWI, 'Tugas untuk Eko']]);
+  assert.equal(await a.count(EKO), 1, 'opening the list does not take it away');
+  assert.deepEqual((await a.bell(EKO)).map((n) => n.card), [c], 'still listed the next time');
+  // Mulai by anyone on its team takes it off both lists for good: its create event does not come back as new
+  assert.equal((await a.act(FAJAR, c, 'start')).status, 200);
+  for (const w of [EKO, FAJAR]) {
+    assert.equal(await a.count(w), 0, w + ': started, not counted');
+    assert.deepEqual(await a.list(w), [], w + ': started, not listed');
+  }
+  // a sub-task made with the task waits in its own PIC's bell
   const r = await a.req(DEWI, 'POST', '/api/cards', { title: 'Induk', owner: EKO, due: '2026-11-25', source: 'Lisan', type: 'umum',
     subtasks: [{ title: 'Anak', owner: GITA, due: '2026-11-24' }] });
   assert.equal(r.status, 201, r.text);
@@ -51,23 +57,12 @@ test('NT1 a new task rings its PIC and its team; not its maker, a viewer, a dire
   assert.equal(gita.length, 1, 'Gita: the sub-task only');
   assert.deepEqual([gita[0][0], gita[0][2]], ['create', DEWI]);
   assert.equal(a.db.prepare('SELECT owner FROM cards WHERE id = ?').get(gita[0][1]).owner, GITA);
-  // being put on a task's team later is no new task for them (the create event names who it was made for)
-  await a.readAll();
-  const later = await a.create(DEWI, { owner: EKO });
-  await a.readAll();
-  assert.equal((await a.act(DEWI, later, 'team', { members: [GITA] })).status, 200);
-  assert.equal(await a.count(GITA), 0, 'added to the team afterwards: no ring');
-  // a routine's task has no maker: it does not ring its PIC
-  await a.readAll();
-  const rt = await a.req(D1, 'POST', '/api/routines', { title: 'Rutin uji', type: 'laporan', owner: DEWI, schedule: { kind: 'monthly', day: 20 }, lead_days: 5, active: true });
-  assert.equal(rt.status, 201, rt.text);
-  assert.equal(rt.json.created, 1, 'the routine made its task');
-  assert.equal(await a.count(DEWI), 0, 'no ring for a routine task');
 });
 
 test('NT2 a comment rings the PIC, the team and the Pemberi, not its writer; a file or a link does not', T, async () => {
   const a = await signedIn();
   const c = await a.create(DEWI, { owner: EKO, members: [FAJAR] });
+  assert.equal((await a.act(EKO, c, 'start')).status, 200); // v1.7.31: started, so only the comments ring
   await a.readAll();
   assert.equal((await a.act(EKO, c, 'comment', { text: 'Separuh sudah' })).status, 200);
   for (const [w, n] of [[DEWI, 1], [FAJAR, 1], [EKO, 0], [GITA, 0], [D1, 0]]) assert.equal(await a.count(w), n, w);
@@ -88,6 +83,7 @@ test('NT2 a comment rings the PIC, the team and the Pemberi, not its writer; a f
 test('NT3 a private task someone was taken off drops out of their bell', T, async () => {
   const a = await signedIn();
   const p = await a.create(DEWI, { owner: EKO, members: [FAJAR], private: true });
+  assert.equal((await a.act(EKO, p, 'start')).status, 200); // v1.7.31: started, so only the comment rings
   await a.readAll();
   assert.equal((await a.act(EKO, p, 'comment', { text: 'Rahasia kecil' })).status, 200);
   assert.equal(await a.count(FAJAR), 1, 'control: on the team, rung');
@@ -98,26 +94,30 @@ test('NT3 a private task someone was taken off drops out of their bell', T, asyn
 
 test('NT6 v1.7.27: the list holds only what is not seen; loading it marks nothing; the mark is checked', T, async () => {
   const a = await signedIn();
-  const f = await a.create(DEWI, { owner: FAJAR, title: 'Untuk Fajar' });
-  const c1 = await a.create(DEWI, { owner: EKO, title: 'Satu' });
-  const c2 = await a.create(DEWI, { owner: EKO, title: 'Dua' });
+  // v1.7.31: on comments; a task not started yet ignores the mark (NT8), so the task here is started
+  const c = await a.create(DEWI, { owner: EKO, members: [FAJAR] });
+  assert.equal((await a.act(EKO, c, 'start')).status, 200);
+  const say = async (text) => assert.equal((await a.act(DEWI, c, 'comment', { text, purpose: 'lampiran' })).status, 200);
+  await say('Satu');
+  await say('Dua');
+  const texts = async (w) => (await a.list(w)).map((n) => n.text);
   const two = await a.list(EKO);
-  assert.deepEqual(two.map((n) => n.card), [c2, c1], 'newest first');
-  assert.deepEqual((await a.list(EKO)).map((n) => n.card), [c2, c1], 'loading the list marks nothing (a list that never arrived takes nothing away)');
+  assert.deepEqual(two.map((n) => n.text), ['Dua', 'Satu'], 'newest first');
+  assert.deepEqual(await texts(EKO), ['Dua', 'Satu'], 'loading the list marks nothing (a list that never arrived takes nothing away)');
   assert.equal(await a.count(EKO), 2);
   const r = await a.seen(EKO, two[1].id);
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.n, 1, 'marked up to the older one: the answer carries the count left');
-  assert.deepEqual((await a.list(EKO)).map((n) => n.card), [c2], 'only the newer one is left');
+  assert.deepEqual(await texts(EKO), ['Dua'], 'only the newer one is left');
   assert.equal((await a.seen(EKO, 0)).status, 200);
-  assert.deepEqual((await a.list(EKO)).map((n) => n.card), [c2], 'a lower mark does not move it back');
+  assert.deepEqual(await texts(EKO), ['Dua'], 'a lower mark does not move it back');
   for (const bad of ['x', '5', -1, 1.5, null, true, [5], undefined]) assert.equal((await a.seen(EKO, bad)).status, 400, 'refused: ' + JSON.stringify(bad));
-  assert.deepEqual((await a.list(EKO)).map((n) => n.card), [c2], 'and none of them moved the mark');
+  assert.deepEqual(await texts(EKO), ['Dua'], 'and none of them moved the mark');
   assert.equal((await a.seen(EKO, Number.MAX_SAFE_INTEGER)).status, 200);
   assert.deepEqual(await a.list(EKO), [], 'all seen');
-  const c3 = await a.create(DEWI, { owner: EKO, title: 'Tiga' });
-  assert.deepEqual((await a.list(EKO)).map((n) => n.card), [c3], 'a mark past the newest event is kept to it: a later task still rings');
-  assert.deepEqual((await a.list(FAJAR)).map((n) => n.card), [f], "Eko's marks leave Fajar's list alone");
+  await say('Tiga');
+  assert.deepEqual(await texts(EKO), ['Tiga'], 'a mark past the newest event is kept to it: a later comment still rings');
+  assert.deepEqual(await texts(FAJAR), ['Tiga', 'Dua', 'Satu'], "Eko's marks leave Fajar's list alone");
   assert.equal((await a.req(null, 'POST', '/api/notifications/seen', { upto: 1 })).status, 401, 'the mark needs a session');
 });
 
@@ -150,6 +150,8 @@ test('NT4 the seen mark: added at the newest event, kept by a restart, a person 
   assert.equal(r.status, 201, r.text);
   assert.equal(a.db.prepare('SELECT notif_seen_id FROM people WHERE id = ?').get(r.json.person.id).notif_seen_id, maxEvent() - 1, 'a new person starts at the newest event before their own');
   // an older database without the column: it is added at the newest event for everyone
+  assert.equal((await a.act(DEWI, c, 'comment', { text: 'Lama', purpose: 'lampiran' })).status, 200);
+  assert.equal(await a.count(EKO), 3, 'control: a new comment for Eko, beside two tasks not started yet (v1.7.31)');
   const raw = rawDb(a.dataDir);
   raw.exec('ALTER TABLE people DROP COLUMN notif_seen_id');
   raw.close();
@@ -157,6 +159,93 @@ test('NT4 the seen mark: added at the newest event, kept by a restart, a person 
   await old.listen(0, '127.0.0.1'); await old.close();
   const top = maxEvent();
   assert.deepEqual([...new Set(a.db.prepare('SELECT notif_seen_id AS s FROM people').all().map((x) => Number(x.s)))], [Number(top)], 'everyone at the newest event');
-  assert.equal(await a.count(EKO), 0, 'so the bell opens on nothing old');
+  assert.equal(await a.count(EKO), 2, 'so the bell opens on nothing old: only the two tasks not started yet');
   assert.ok(c > 0);
+});
+
+test('NT7 a sub-task proposed by the parent\'s team rings the parent\'s Pemberi, not the proposer, the team or a director (v1.7.30)', T, async () => {
+  const a = await signedIn();
+  const parent = await a.create(DEWI, { title: 'Tutup buku', owner: EKO, members: [GITA] }); // Dewi is its Pemberi
+  assert.equal((await a.act(EKO, parent, 'start')).status, 200); // v1.7.31: started, so it is in nobody's bell
+  await a.readAll();
+  const r = await a.req(GITA, 'POST', '/api/cards', { title: 'Rekap kas', owner: GITA, due: '2026-11-25', source: 'Lisan', parent });
+  assert.equal(r.status, 201, r.text);
+  const sub = r.json.card.id;
+  assert.equal(a.card(sub).status, 'usul');
+  for (const w of [GITA, EKO, FAJAR, D1, D2]) assert.equal(await a.count(w), 0, w + ' is not rung');
+  assert.equal(await a.me(DEWI), 1, '/api/me counts it for the Pemberi');
+  const items = await a.bell(DEWI);
+  assert.deepEqual(items.map((n) => [n.kind, n.propose, n.card, n.actor, n.title]), [['create', true, sub, GITA, 'Rekap kas']]);
+  // control: a sub-task the Pemberi adds straight away rings its PIC as before, not as a proposal
+  const straight = await a.create(DEWI, { title: 'Dari Dewi', owner: FAJAR, parent });
+  assert.deepEqual((await a.bell(FAJAR)).map((n) => [n.card, n.propose]), [[straight, false]]);
+  // v1.7.34: a proposal stays in the Pemberi's bell until they decide, and a task proposed with no parent is listed too
+  const own = await a.create(EKO, { title: 'Usulan sendiri', owner: EKO, requester: DEWI });
+  assert.equal(a.card(own).status, 'usul');
+  assert.deepEqual((await a.bell(DEWI)).map((n) => [n.card, n.wait, n.propose, n.actor]), [[own, 'approve', false, EKO], [sub, 'approve', true, GITA]]);
+  for (const w of [GITA, EKO, D1, D2]) assert.equal(await a.count(w), 0, w + ' still not rung'); // Fajar has `straight`
+  assert.equal((await a.act(DEWI, own, 'approve')).status, 200);
+  assert.equal((await a.act(DEWI, sub, 'reject', { reason: 'tidak perlu' })).status, 200);
+  assert.equal(await a.count(DEWI), 0, 'decided: both gone');
+});
+
+test('NT8 every task of mine not started yet stays in the bell, whoever made it, until Mulai, a cancel or a move (v1.7.31)', T, async () => {
+  const a = await signedIn();
+  const fromDewi = await a.create(DEWI, { owner: EKO, title: 'Dari Dewi' });
+  const self = await a.create(EKO, { owner: EKO, title: 'Catatan sendiri' }); // made for oneself
+  const rt = await a.req(D1, 'POST', '/api/routines', { title: 'Rutin uji', type: 'laporan', owner: EKO, schedule: { kind: 'monthly', day: 20 }, lead_days: 5, active: true });
+  assert.equal(rt.status, 201, rt.text);
+  assert.equal(rt.json.created, 1, 'the routine made its task');
+  const routine = a.db.prepare('SELECT id FROM cards WHERE routine_key IS NOT NULL AND owner = ?').get(EKO).id;
+  const later = await a.create(DEWI, { owner: FAJAR, title: 'Untuk Fajar' });
+  assert.equal((await a.act(DEWI, later, 'team', { members: [EKO] })).status, 200); // put on its team afterwards
+  const moved = await a.create(DEWI, { owner: EKO, title: 'Dipindah' });
+  const usul = await a.create(EKO, { owner: EKO, requester: DEWI, title: 'Usulan' }); // control: waiting for approval, not yet Eko's to start
+  const started = await a.create(DEWI, { owner: EKO, title: 'Sudah jalan' });
+  assert.equal((await a.act(EKO, started, 'start')).status, 200); // control: running
+  const todo = async (w) => (await a.list(w)).filter((n) => n.todo).map((n) => [n.card, n.actor]);
+  const want = [[moved, DEWI], [later, DEWI], [routine, null], [self, EKO], [fromDewi, DEWI]];
+  assert.deepEqual(await todo(EKO), want, 'newest first, each with its maker');
+  assert.deepEqual((await a.list(EKO)).filter((n) => !n.todo), [], 'and nothing else (the waiting proposal and the running task are not listed)');
+  assert.deepEqual([a.card(usul).status, a.card(started).status], ['usul', 'jalan'], 'control: the two left out');
+  await a.bell(EKO);
+  await a.bell(EKO);
+  assert.equal(await a.count(EKO), 5, 'opened twice: all still there');
+  // they leave one way each: cancelled, moved to someone else (now theirs), started by the PIC of a team task
+  assert.equal((await a.act(D1, self, 'cancel', { reason: 'tidak perlu' })).status, 200);
+  assert.equal((await a.act(D1, moved, 'owner', { owner: GITA, reason: 'pindah' })).status, 200);
+  assert.equal((await a.act(FAJAR, later, 'start')).status, 200);
+  assert.equal((await a.act(EKO, fromDewi, 'start')).status, 200);
+  assert.deepEqual(await todo(EKO), [[routine, null]], 'only the routine task is left');
+  assert.deepEqual(await todo(GITA), [[moved, DEWI]], 'the moved one waits for its new PIC');
+});
+
+// v1.7.34 (the app owner, 1 Dec 2026: "Make a notification for Pemberi Tugas, if they haven't confirm the task yet")
+test('NT9 proof waiting for confirmation stays in its Pemberi\'s bell until Terima or Minta koreksi; nobody else\'s (v1.7.34)', T, async () => {
+  const a = await signedIn();
+  const one = await a.create(DEWI, { title: 'Pajak', owner: EKO, members: [GITA] });
+  const two = await a.create(DEWI, { title: 'Nota', owner: EKO });
+  const ctl = await a.create(DEWI, { title: 'Masih jalan', owner: EKO }); // control: running, no proof sent
+  for (const c of [one, two, ctl]) assert.equal((await a.act(EKO, c, 'start')).status, 200);
+  const submit = async (w, c, text) => {
+    assert.equal((await a.act(w, c, 'comment', { text })).status, 200);
+    assert.equal((await a.act(w, c, 'proof')).status, 200);
+  };
+  await submit(GITA, one, 'Sudah lapor');
+  await submit(EKO, two, 'Nota terlampir');
+  assert.deepEqual([a.card(one).status, a.card(two).status, a.card(ctl).status], ['bukti', 'bukti', 'jalan']);
+  const wait = async (w) => (await a.list(w)).filter((n) => n.wait).map((n) => [n.card, n.wait, n.actor, n.title, n.text]);
+  assert.deepEqual(await wait(DEWI), [[two, 'proof', EKO, 'Nota', ''], [one, 'proof', GITA, 'Pajak', '']], 'newest first, with who sent it');
+  for (const w of [EKO, GITA, FAJAR, D1, D2]) assert.deepEqual(await wait(w), [], w + ': not their decision');
+  const first = (await a.list(DEWI)).find((n) => n.card === two && n.wait).id;
+  await a.bell(DEWI);
+  await a.bell(DEWI);
+  assert.equal(await a.me(DEWI), 2, 'opened twice: the comments are seen, the two waiting tasks stay and are counted');
+  assert.equal((await a.act(DEWI, one, 'accept')).status, 200);
+  assert.equal((await a.act(DEWI, two, 'return', { reason: 'kurang jelas' })).status, 200);
+  assert.deepEqual(await wait(DEWI), [], 'decided: both gone');
+  await submit(EKO, two, 'Nota baru'); // sent again after the correction: back, as of the new proof
+  const back = (await a.list(DEWI)).filter((n) => n.wait);
+  assert.deepEqual(back.map((n) => [n.card, n.wait, n.actor]), [[two, 'proof', EKO]]);
+  assert.ok(back[0].id > first, 'it carries the newer proof');
 });

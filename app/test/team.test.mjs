@@ -254,14 +254,13 @@ test('TM6 a member made PIC leaves the member list; Papan Saya holds the tasks I
   assert.ok(!(await my(DEWI, 'my')).includes(asked), 'control');
 });
 
-test('TM7 sub-tasks: one level, added by the parent requester or a director, the parent closes after them', T, async () => {
+test('TM7 sub-tasks: one level, added straight by the parent requester or a director, the parent closes after them', T, async () => {
   const a = await signedIn();
   const parent = await a.create(DEWI, { title: 'Tutup buku', owner: EKO, members: [GITA] });
-  // v1.6.2 (owner, 23 Nov 2026): the PIC and the team do not add sub-tasks, nor does anyone else who sees the task
+  // v1.6.2 (owner, 23 Nov 2026): the PIC and the team do not add sub-tasks straight away (since v1.7.30 they propose
+  // them to the Pemberi: pemberi.test.mjs PB8), and anyone else who sees the task adds none
   const cards0 = a.cardCount();
-  for (const w of [EKO, GITA, FAJAR]) {
-    refusal(await a.req(w, 'POST', '/api/cards', { title: 's', owner: w, due: '2026-11-24', source: 'Rapat', parent }), 403, 'forbidden');
-  }
+  refusal(await a.req(FAJAR, 'POST', '/api/cards', { title: 's', owner: FAJAR, due: '2026-11-24', source: 'Rapat', parent }), 403, 'forbidden');
   assert.equal(a.cardCount(), cards0, 'a refused sub-task writes nothing');
   const canSub = [];
   for (const w of [DEWI, D1, EKO, GITA]) canSub.push((await a.detail(w, parent)).json.can.sub);
@@ -463,4 +462,111 @@ test('TM13 Riwayat Tugas for a director: every closed task, their own and privat
   assert.deepEqual(await history(D2), all, 'the other director too');
   assert.deepEqual(await history(FAJAR), [F], 'the keeper is no director: only what they received');
   assert.deepEqual(await history(EKO), [B, A], 'a staff member: only what they received, as before');
+});
+
+// v1.7.33 (the app owner, 1 Dec 2026: "unsend the Proof"; "if it was Kirim Bukti user cant unsend it")
+test('TM14 the one who added a proof item removes it until Kirim bukti; sent items stay, also after Minta koreksi', T, async () => {
+  const a = await signedIn();
+  const id = await a.create(DEWI, { title: 'Hapus bukti', owner: EKO, members: [GITA] });
+  assert.equal((await a.act(EKO, id, 'start')).status, 200);
+  const last = (r) => { assert.equal(r.status, 200, r.text); return r.json.evidence.at(-1).id; };
+  const note = last(await a.act(EKO, id, 'comment', { text: 'Komentar salah' }));
+  const file = last(await a.upload(EKO, id, PNG, 'salah.png'));
+  const link = last(await a.act(GITA, id, 'link', { url: 'https://contoh.test/bukti' }));
+  const memo = last(await a.act(DEWI, id, 'comment', { text: 'Catatan pemberi', purpose: 'lampiran' }));
+  const flags = async (w) => Object.fromEntries((await a.detail(w, id)).json.evidence.map((e) => [e.id, e.unsend]));
+  assert.deepEqual(await flags(EKO), { [note]: true, [file]: true, [link]: false, [memo]: false }, 'only my own proof items');
+  assert.deepEqual(await flags(GITA), { [note]: false, [file]: false, [link]: true, [memo]: false });
+  assert.deepEqual(await flags(DEWI), { [note]: false, [file]: false, [link]: false, [memo]: false }, 'not the Pemberi, not her attachment');
+  const count = () => a.db.prepare('SELECT COUNT(*) AS n FROM evidence WHERE card = ?').get(id).n;
+  refusal(await a.act(GITA, id, 'unsend', { evidence: note }), 403, 'forbidden'); // someone else's, on the same team
+  refusal(await a.act(DEWI, id, 'unsend', { evidence: note }), 403, 'forbidden'); // the Pemberi
+  refusal(await a.act(D1, id, 'unsend', { evidence: note }), 403, 'forbidden'); // a director
+  refusal(await a.act(DEWI, id, 'unsend', { evidence: memo }), 403, 'forbidden'); // an attachment is no proof item
+  refusal(await a.act(EKO, id, 'unsend', { evidence: 999999 }), 404, 'not_found');
+  refusal(await a.act(EKO, id, 'unsend', { evidence: 'x' }), 404, 'not_found');
+  assert.equal(count(), 4, 'the refusals removed nothing');
+  // the comment rang the Pemberi's bell; once removed it no longer does, and the history drops the removed names
+  const bell = async () => (await a.req(DEWI, 'GET', '/api/notifications')).json.items.filter((n) => n.card === id).map((n) => n.text);
+  assert.deepEqual(await bell(), ['Komentar salah']);
+  const stored = path.join(a.dataDir, 'files', String(id), a.db.prepare('SELECT stored FROM evidence WHERE id = ?').get(file).stored);
+  assert.ok(fs.existsSync(stored), 'the file is on the disk (control)');
+  const row = a.rowJson(id);
+  assert.equal((await a.act(EKO, id, 'unsend', { evidence: note })).status, 200);
+  assert.equal((await a.act(EKO, id, 'unsend', { evidence: file })).status, 200);
+  assert.equal(a.rowJson(id), row, 'the task itself is unchanged (status, koreksi)');
+  assert.deepEqual(a.db.prepare('SELECT id FROM evidence WHERE card = ? ORDER BY id').all(id).map((r) => r.id), [link, memo]);
+  assert.ok(!fs.existsSync(stored), 'the file is gone from the disk');
+  assert.equal((await a.req(EKO, 'GET', `/f/${file}`)).status, 404);
+  assert.deepEqual(await bell(), []);
+  const hist = (await a.detail(DEWI, id)).json.events;
+  assert.deepEqual(hist.slice(-2).map((e) => e.kind), ['unsend', 'unsend']);
+  const text = JSON.stringify(hist);
+  assert.ok(!text.includes('Komentar salah') && !text.includes('salah.png'), 'the removed names left the history');
+  assert.ok(text.includes('contoh.test') && text.includes('Catatan pemberi'), 'kept items keep their names (control)');
+  // sent with Kirim bukti: it stays, while it waits and after a Minta koreksi
+  assert.equal((await a.act(GITA, id, 'proof')).status, 200);
+  refusal(await a.act(GITA, id, 'unsend', { evidence: link }), 409, 'bad_state');
+  assert.equal((await a.act(DEWI, id, 'return', { reason: 'kurang' })).status, 200);
+  assert.deepEqual(await flags(GITA), { [link]: false, [memo]: false });
+  refusal(await a.act(GITA, id, 'unsend', { evidence: link }), 409, 'bad_state');
+  // a new one may be removed again, and the correction then still needs a new proof item (FX12)
+  const again = last(await a.act(GITA, id, 'comment', { text: 'Baru' }));
+  assert.equal((await flags(GITA))[again], true);
+  assert.equal((await a.act(GITA, id, 'unsend', { evidence: again })).status, 200);
+  refusal(await a.act(GITA, id, 'proof'), 409, 'need_new_proof');
+  assert.equal(count(), 2);
+});
+
+// v1.7.35 (the app owner, 1 Dec 2026): a sub-task added to a started task starts at once; a task and its sub-tasks
+// count as one running task for each person working in it (the per-person rule they chose)
+test('TM15 a sub-task of a started task starts itself; a task and its sub-tasks count once per person (v1.7.35)', T, async () => {
+  const a = await signedIn();
+  const P = await a.create(DEWI, { title: 'Tutup buku', owner: EKO });
+  const early = await a.create(DEWI, { title: 'Sebelum mulai', owner: EKO, parent: P });
+  assert.equal(a.card(early).status, 'antri', 'control: the parent was not started yet');
+  assert.equal((await a.act(EKO, P, 'start')).status, 200);
+  const s1 = await a.create(DEWI, { title: 'Rekap kas', owner: EKO, parent: P });
+  const s2 = await a.create(D1, { title: 'Rekap bank', owner: EKO, parent: P });
+  const s3 = await a.create(DEWI, { title: 'Rekap gudang', owner: GITA, parent: P });
+  for (const s of [s1, s2, s3]) assert.deepEqual([a.card(s).status, a.card(s).started_at != null], ['jalan', true], 'started at once: ' + s);
+  assert.equal((await a.detail(EKO, s1)).json.events[0].detail.after.status, 'jalan', 'the create event says so (Riwayat)');
+  assert.equal((await a.act(EKO, early, 'start')).status, 200);
+  // Eko runs Tutup buku and three of its sub-tasks: one task. Two more of his own fit; a third is over the limit.
+  const own = [];
+  for (const t of ['A', 'B', 'C']) own.push(await a.create(EKO, { title: 'Eko ' + t }));
+  assert.equal((await a.act(EKO, own[0], 'start')).status, 200, 'not refused: the four cards of Tutup buku count as one');
+  assert.equal((await a.act(EKO, own[1], 'start')).status, 200);
+  refusal(await a.act(EKO, own[2], 'start'), 409, 'limit_active');
+  assert.equal((await a.req(D1, 'GET', '/api/numbers')).json.rows.find((r) => r.person === EKO).active_now, 3, 'Angka: 3, not 6');
+  // Gita runs only a sub-task of it: one task for her. With two of her own she is full...
+  const g = [];
+  for (const t of ['A', 'B', 'C']) g.push(await a.create(GITA, { title: 'Gita ' + t }));
+  assert.equal((await a.act(GITA, g[0], 'start')).status, 200);
+  assert.equal((await a.act(GITA, g[1], 'start')).status, 200);
+  refusal(await a.act(GITA, g[2], 'start'), 409, 'limit_active');
+  // ...yet another sub-task of the same task starts (it adds nothing for her), while one of another task would be her
+  // fourth: it waits in Antri, in her bell
+  const s4 = await a.create(DEWI, { title: 'Rekap pajak', owner: GITA, parent: P });
+  assert.equal(a.card(s4).status, 'jalan');
+  const Q = await a.create(DEWI, { title: 'Audit', owner: FAJAR });
+  assert.equal((await a.act(FAJAR, Q, 'start')).status, 200);
+  const q1 = await a.create(DEWI, { title: 'Siapkan berkas', owner: GITA, parent: Q });
+  assert.deepEqual([a.card(q1).status, a.card(q1).started_at], ['antri', null], 'the limit holds');
+  // a parent on hold has been started: its new sub-task starts too
+  assert.equal((await a.act(FAJAR, Q, 'block', { note: 'tunggu vendor' })).status, 200);
+  const q2 = await a.create(DEWI, { title: 'Hubungi vendor', owner: FAJAR, parent: Q });
+  assert.equal(a.card(q2).status, 'jalan');
+  // the bell: one item for the PIC of each sub-task that started itself, from who made it; seen, it leaves
+  const bell = async (w) => (await a.req(w, 'GET', '/api/notifications')).json.items;
+  const started = async (w) => (await bell(w)).filter((n) => n.kind === 'create' && !n.todo && !n.wait).map((n) => [n.card, n.actor]);
+  assert.deepEqual(await started(EKO), [[s2, D1], [s1, DEWI]]);
+  assert.deepEqual(await started(GITA), [[s4, DEWI], [s3, DEWI]]);
+  assert.deepEqual(await started(FAJAR), [[q2, DEWI]]);
+  assert.deepEqual(await started(DEWI), [], 'not the one who made them');
+  const gita = await bell(GITA);
+  assert.ok(gita.some((n) => n.todo && n.card === q1), 'the waiting one is in her bell until Mulai');
+  assert.equal((await a.req(GITA, 'POST', '/api/notifications/seen', { upto: gita[0].id })).status, 200);
+  assert.deepEqual(await started(GITA), [], 'seen: gone');
+  assert.ok((await bell(GITA)).some((n) => n.todo && n.card === q1), 'the waiting one stays');
 });

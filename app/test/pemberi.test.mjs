@@ -1,6 +1,7 @@
 // v1.6.8: a Penerima adds a task nobody gave them and names its Pemberi. It waits ('usul') until that Pemberi approves:
-// seen by the two of them (and the directors), on no office board, never started, never ageing. Refusal tests re-read
-// the rows. Fictional people only (test/fixture/people.json).
+// seen by the two of them (and the directors), on no office board, never started, never ageing. Since v1.7.31 the
+// approval starts it, unless its PIC already runs the limit. Refusal tests re-read the rows. Fictional people only
+// (test/fixture/people.json).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -65,7 +66,7 @@ test('PB1 a task added for a named Pemberi waits, seen by the two of them and th
   assert.deepEqual([canOld.approve, canOld.reject, canOld.due], [false, false, true], 'control: an ordinary task offers no approval');
 });
 
-test('PB2 nothing else can be done on a waiting task; only its Pemberi approves, and then it is an ordinary task', T, async () => {
+test('PB2 nothing else can be done on a waiting task; only its Pemberi approves, and then it runs (v1.7.31)', T, async () => {
   const a = await signedIn();
   const id = await propose(a);
   const before = a.rowJson(id), events = a.eventCount(), cards = a.cardCount();
@@ -85,12 +86,13 @@ test('PB2 nothing else can be done on a waiting task; only its Pemberi approves,
   assert.deepEqual([a.eventCount(), a.cardCount()], [events, cards], 'nothing written');
 
   assert.equal((await a.act(DEWI, id, 'approve')).status, 200, 'the Pemberi approves');
-  assert.equal(a.card(id).status, 'antri');
-  assert.deepEqual(a.events(id).slice(-1).map((e) => [e.kind, e.actor, e.detail.before.status, e.detail.after.status]), [['approve', DEWI, 'usul', 'antri']]);
+  assert.equal(a.card(id).status, 'jalan', 'v1.7.31: it starts at once');
+  assert.equal(a.card(id).started_at, at('2026-11-18T10:00:00+08:00'), 'started now');
+  assert.deepEqual(a.events(id).slice(-1).map((e) => [e.kind, e.actor, e.detail.before.status, e.detail.after.status]), [['approve', DEWI, 'usul', 'jalan']]);
   refusal(await a.act(DEWI, id, 'approve'), 409, 'bad_state', 'a second approval');
+  refusal(await a.act(EKO, id, 'start'), 409, 'bad_state', 'no Mulai needed');
   assert.ok((await a.list(FAJAR, 'office')).includes(id), 'now on the office board');
   // an ordinary task from here: the Penerima works it, the Pemberi judges the proof (R4: no self-close)
-  assert.equal((await a.act(EKO, id, 'start')).status, 200);
   assert.equal((await a.act(EKO, id, 'comment', { text: 'Rekap sudah dikirim ke HRD.' })).status, 200);
   assert.equal((await a.act(EKO, id, 'proof')).status, 200);
   assert.equal(a.card(id).status, 'bukti', 'the proof waits for the Pemberi');
@@ -216,4 +218,90 @@ test('PB7 the Penerima picks who may see their own task; the people picked see i
   const v = (await a.detail(DEWI, id)).json;
   assert.deepEqual([v.viewers, v.can.viewers], [[FAJAR], true], 'the Pemberi can still change who may see it');
   assert.equal((await a.detail(EKO, id)).json.can.viewers, false, 'after saving, the PIC cannot (v1.6.3)');
+});
+
+test('PB8 the PIC and team of a task propose its sub-tasks: they wait for that task\'s Pemberi and hold back its proof (v1.7.30)', T, async () => {
+  const a = await signedIn();
+  const parent = await a.create(DEWI, { title: 'Tutup buku', owner: EKO, members: [GITA] }); // Dewi is its Pemberi
+  const sub = (who, fields = {}) => a.req(who, 'POST', '/api/cards', { title: 'Bagian', owner: who, due: '2026-11-25', source: 'Lisan', parent, ...fields });
+  // whatever the request says about the Pemberi, the parent's Pemberi approves it, and the one adding it is its PIC
+  const made = [];
+  for (const [who, fields] of [[EKO, {}], [EKO, { requester: EKO }], [GITA, { requester: '' }]]) {
+    const r = await sub(who, fields);
+    assert.equal(r.status, 201, JSON.stringify(fields) + ': ' + r.text);
+    const row = a.card(r.json.card.id);
+    assert.deepEqual([row.status, row.requester, row.owner, row.parent], ['usul', DEWI, who, parent], `${who} ${JSON.stringify(fields)}`);
+    made.push(row.id);
+  }
+  const [e1, e2, g1] = made;
+  assert.deepEqual([a.events(g1)[0].kind, a.events(g1)[0].actor, a.events(g1)[0].detail.after.status], ['create', GITA, 'usul']);
+  // controls: the Pemberi and a director still add one straight away (v1.6.2)
+  const straight = await a.create(DEWI, { title: 'Dari Dewi', owner: FAJAR, parent });
+  const byDir = await a.create(D1, { title: 'Dari direktur', owner: FAJAR, parent });
+  assert.deepEqual([a.card(straight).status, a.card(byDir).status, a.card(byDir).requester], ['antri', 'antri', D1]);
+  // refused ones write nothing
+  const cards = a.cardCount(), events = a.eventCount();
+  refusal(await sub(FAJAR), 403, 'forbidden', 'someone who only sees the task');
+  for (const [fields, code] of [[{ owner: GITA }, 'propose_own'], [{ owner: DEWI }, 'propose_own'], [{ members: [GITA] }, 'propose_plain'],
+    [{ subtasks: [{ title: 'Langkah', owner: EKO, due: '2026-11-25' }] }, 'propose_plain']]) refusal(await sub(EKO, fields), 400, code, JSON.stringify(fields));
+  assert.deepEqual([a.cardCount(), a.eventCount()], [cards, events], 'nothing written');
+  for (const [who, add, propose] of [[DEWI, true, false], [D1, true, false], [EKO, false, true], [GITA, false, true], [FAJAR, false, false]]) {
+    const can = (await a.detail(who, parent)).json.can;
+    assert.deepEqual([can.sub, can.sub_propose], [add, propose], `${who}: + Sub-tugas straight / as a proposal`);
+  }
+  // while it waits: its Pemberi, the parent's PIC and team, and the directors; nobody else, although the task is public
+  for (const [who, sees] of [[DEWI, true], [EKO, true], [GITA, true], [D1, true], [FAJAR, false]]) {
+    assert.equal((await a.detail(who, g1)).status, sees ? 200 : 404, `${who} opens Gita's proposal`);
+  }
+  assert.equal((await a.detail(GITA, e1)).status, 200, "the team sees the PIC's proposal");
+  const subsOf = async (who) => (await a.detail(who, parent)).json.subtasks.map((s) => s.id);
+  assert.deepEqual(await subsOf(EKO), [e1, e2, g1, straight, byDir]);
+  assert.deepEqual(await subsOf(FAJAR), [straight, byDir], 'control: someone who only sees the task sees no proposal');
+  assert.ok((await a.list(DEWI, 'req')).includes(g1), "on the Pemberi's Permintaan Saya");
+  assert.ok((await a.list(GITA, 'my')).includes(g1) && !(await a.list(EKO, 'my')).includes(g1), "on its own PIC's Papan Saya only");
+  assert.ok(!(await a.list(DEWI, 'office')).includes(g1) && (await a.list(DEWI, 'office')).includes(straight), 'on no office board (control: the other one is)');
+  // only the proposals are left open: they still hold back the parent's proof
+  for (const s of [straight, byDir]) assert.equal((await a.act(D1, s, 'cancel', { reason: 'tidak perlu' })).status, 200);
+  assert.equal((await a.act(EKO, parent, 'start')).status, 200);
+  assert.equal((await a.upload(EKO, parent, PNG)).status, 200);
+  const before = a.rowJson(parent);
+  const held = await a.act(EKO, parent, 'proof');
+  refusal(held, 409, 'subtasks_open');
+  assert.match(held.json.message, /3/);
+  assert.equal(a.rowJson(parent), before);
+  // only that Pemberi approves; they or a director turn it down; its own PIC takes it back
+  for (const who of [EKO, GITA, D1]) refusal(await a.act(who, e1, 'approve'), 403, 'forbidden', `${who} approves`);
+  refusal(await a.act(EKO, g1, 'reject', { reason: 'bukan saya' }), 403, 'forbidden', "the parent's PIC takes back Gita's");
+  assert.equal((await a.act(GITA, g1, 'reject', { reason: 'sudah termasuk' })).status, 200);
+  assert.equal((await a.act(DEWI, e2, 'reject', { reason: 'tidak perlu' })).status, 200);
+  assert.equal((await a.act(DEWI, e1, 'approve')).status, 200);
+  assert.deepEqual([g1, e2, e1].map((id) => [a.card(id).status, a.events(id).at(-1).kind]), [['batal', 'withdraw'], ['batal', 'reject'], ['jalan', 'approve']]);
+  refusal(await a.act(EKO, parent, 'proof'), 409, 'subtasks_open', 'the approved one is an open sub-task');
+  // a task cancelled with a proposal still waiting takes the proposal with it
+  const p2 = await a.create(DEWI, { title: 'Proyek', owner: EKO });
+  const r2 = await a.req(EKO, 'POST', '/api/cards', { title: 'Langkah', owner: EKO, due: '2026-11-25', source: 'Lisan', parent: p2 });
+  assert.equal(r2.status, 201, r2.text);
+  assert.equal((await a.act(D1, p2, 'cancel', { reason: 'tidak jadi' })).status, 200);
+  assert.deepEqual([a.card(r2.json.card.id).status, a.events(r2.json.card.id).at(-1).detail.parent_cancelled], ['batal', true]);
+});
+
+test('PB9 Setujui starts the task unless its PIC already runs the limit; then it waits in Antri, in their bell (v1.7.31)', T, async () => {
+  const a = await signedIn();
+  for (let i = 0; i < 2; i++) {
+    const c = await a.create(DEWI, { owner: EKO });
+    assert.equal((await a.act(EKO, c, 'start')).status, 200);
+  }
+  const under = await propose(a, { title: 'Di bawah batas' });
+  assert.equal((await a.act(DEWI, under, 'approve')).status, 200);
+  assert.equal(a.card(under).status, 'jalan', 'two running: it starts as the third');
+  const over = await propose(a, { title: 'Di atas batas' });
+  // control that Eko is at the limit now: a task Eko is only on the team of cannot start either
+  const team = await a.create(DEWI, { owner: FAJAR, members: [EKO] });
+  refusal(await a.act(FAJAR, team, 'start'), 409, 'limit_active_person', 'control: Eko runs three');
+  assert.equal((await a.act(DEWI, over, 'approve')).status, 200, 'the approval itself is never refused');
+  assert.deepEqual([a.card(over).status, a.card(over).started_at], ['antri', null], 'three running: it waits for their Mulai');
+  assert.deepEqual(a.events(over).slice(-1).map((e) => [e.kind, e.detail.after.status]), [['approve', 'antri']]);
+  const bell = (await a.req(EKO, 'GET', '/api/notifications')).json.items.filter((n) => n.todo).map((n) => n.card);
+  assert.deepEqual(bell.sort(), [over, team].sort(), 'in their bell until Mulai, with the team task not started yet');
+  refusal(await a.act(EKO, over, 'start'), 409, 'limit_active', 'their own Mulai keeps the limit');
 });

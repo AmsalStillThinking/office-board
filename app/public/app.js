@@ -408,14 +408,17 @@
       if (!r.ok) return showErr(list, r);
       if (!r.data.items.length) { notifCount(0); return list.appendChild(h('p', { cls: 'muted', text: t('notif_none') })); }
       var ul = h('ul', { cls: 'notif-items' });
-      r.data.items.forEach(function (n) { // v1.7.27: the list holds only new ones
+      r.data.items.forEach(function (n) { // v1.7.27: the list holds only new ones; v1.7.31: and my tasks not started yet
         ul.appendChild(h('li', {}, h('button', { type: 'button', cls: 'notif-item is-new', 'data-card': String(n.card), onclick: function () {
           dlg.close(); // the bell has the focus again (a closed <dialog> gives it back), so the panel returns it there
           go('card', String(n.card));
         } },
           h('span', { cls: 'notif-what' }, h('span', { cls: 'notif-dot', 'aria-hidden': 'true' }),
-            h('span', { text: tf(n.kind === 'create' ? 'notif_create' : 'notif_comment', { name: personName(n.actor) }) }),
-            h('span', { cls: 'vh', text: ', ' + t('notif_is_new') })),
+            h('span', { text: n.todo ? (n.actor && n.actor !== me.id ? tf('notif_todo_by', { name: personName(n.actor) }) : t('notif_todo'))
+              // v1.7.34: a task waiting for my decision as its Pemberi (proof to confirm, a proposal to approve)
+              : tf(n.wait === 'proof' ? 'notif_confirm' : n.wait ? (n.propose ? 'notif_propose' : 'notif_approve')
+                : n.kind === 'create' ? 'notif_sub_started' : 'notif_comment', { name: personName(n.actor) }) }), // v1.7.35
+            n.todo || n.wait ? null : h('span', { cls: 'vh', text: ', ' + t('notif_is_new') })),
           h('span', { cls: 'notif-title', text: n.title }),
           n.text ? h('span', { cls: 'notif-text', text: n.text }) : null,
           h('span', { cls: 'notif-at', text: fmtTime(n.at) }))));
@@ -886,8 +889,12 @@
       }
       view.appendChild(mySummary(cards));
       var jalan = by('jalan');
-      view.appendChild(h('h2', { id: 'sec-jalan', text: t('st_jalan') + ' ' + jalan.length + '/' + SETTINGS.maxActive }));
-      view.appendChild(meter(jalan.length, SETTINGS.maxActive));
+      // v1.7.35: a task and its sub-tasks count as one toward the limit (the server's activeCount)
+      var fam = {};
+      jalan.forEach(function (c) { fam[c.parent || c.id] = 1; });
+      var running = Object.keys(fam).length;
+      view.appendChild(h('h2', { id: 'sec-jalan', text: t('st_jalan') + ' ' + running + '/' + SETTINGS.maxActive }));
+      view.appendChild(meter(running, SETTINGS.maxActive));
       view.appendChild(table(jalan, t('st_jalan')));
       ['antri', 'tunggu', 'bukti'].forEach(function (st) { section('sec-' + st, t('st_' + st), by(st)); });
       // v1.6.8: the tasks I added myself, waiting for their Pemberi's approval (shown only when there are some)
@@ -1089,7 +1096,7 @@
     } })];
     if (c.status === 'jalan') return [
       h('button', { type: 'button', cls: 'btn-block secondary', text: t('btn_block'), onclick: function () { clear(extra); blockForm(c, slot, extra); } }),
-      // proof is sent from the task panel, where the evidence is attached (Kirim bukti lives there)
+      // proof is sent from the task panel, where the evidence is attached (Submit, called Kirim bukti before v1.7.34, lives there)
       h('button', { type: 'button', cls: 'btn-open', text: t('btn_open'), onclick: function () { go('card', String(c.id)); } })];
     if (c.status === 'tunggu') return [h('button', { type: 'button', cls: 'btn-unblock secondary', text: t('btn_unblock'), onclick: function () {
       act(c.id, 'unblock', {}, slot).then(retry('unblock', 'btn_unblock_override'));
@@ -1228,9 +1235,11 @@
     api('GET', '/api/cards/' + pid).then(function (r) {
       var now = currentRoute();
       if (!ME || now.name !== 'new' || now.arg !== arg) return; // the form was left while the task was loading
-      var cannot = r.ok && !r.data.can.sub ? { data: { error: 'client_no_sub', message: t('sub_cannot') } } : null; // said before anything is typed
+      var cannot = r.ok && !r.data.can.sub && !r.data.can.sub_propose ? { data: { error: 'client_no_sub', message: t('sub_cannot') } } : null; // said before anything is typed
       if (!r.ok || cannot) return showErr(openDrawer('new-panel', 'new-h', h('h2', { id: 'new-h', cls: 'dr-title', text: t('new_sub_title') }), true).body, cannot || r);
-      newForm({ id: r.data.card.id, title: r.data.card.title, 'private': r.data.card.private, viewers: r.data.viewers });
+      // v1.7.30: the task's PIC or team proposes it to the task's Pemberi (can.sub_propose); the Pemberi or a director adds it
+      newForm({ id: r.data.card.id, title: r.data.card.title, 'private': r.data.card.private, viewers: r.data.viewers,
+        propose: !r.data.can.sub, requester: r.data.card.requester });
     });
   };
   function newForm(parent) {
@@ -1249,7 +1258,8 @@
     var viewers = peopleChecks('new-viewers', 'f_viewers', parentPrivate ? (parent.viewers || []).filter(active) : []);
     viewers.appendChild(h('p', { cls: 'muted fhelp', text: t('f_viewers_help') + (parent ? ' ' + t('f_viewers_help_sub') : '') }));
     var always = PEOPLE.filter(function (p) { return p.role === 'direktur'; }).map(function (p) { return p.id; }).concat([ME.id]);
-    var hideOwner = function () { members.hide([owner.value]); viewers.hide(always.concat([owner.value], requester ? [requester.value] : [])); };
+    var subProp = !!(parent && parent.propose); // v1.7.30: a sub-task proposed to the task's Pemberi, who always sees it
+    var hideOwner = function () { members.hide([owner.value]); viewers.hide(always.concat([owner.value], requester ? [requester.value] : [], subProp ? [parent.requester] : [])); };
     owner.addEventListener('change', hideOwner);
     hideOwner();
     var due = h('input', { id: 'new-due', type: 'date' });
@@ -1310,7 +1320,7 @@
     // v1.7.7: Pribadi and its people stay offered: who may see it is the Penerima's to say (the app owner, 26 Nov 2026).
     var requester = parent ? null : peopleSelect('new-requester', null, false);
     var propHelp = h('p', { cls: 'muted fhelp', id: 'new-requester-help', 'aria-live': 'polite', hidden: true });
-    var proposal = function () { return !!requester && requester.value !== ME.id; };
+    var proposal = function () { return subProp || (!!requester && requester.value !== ME.id); };
     var filesLabel = h('label', { for: 'new-files', text: t('f_files') });
     var privLabel = h('label', { cls: 'check', for: 'new-private' }, priv, h('span', { text: t('f_private') }));
     var setMode = function () {
@@ -1323,6 +1333,13 @@
       hideOwner();
     };
     if (requester) { requester.value = ME.id; requester.addEventListener('change', setMode); }
+    // v1.7.30: as in a proposed task, its PIC is the one adding it, with no team or files until the Pemberi says yes
+    if (subProp) {
+      owner.disabled = true;
+      members.hidden = filesLabel.hidden = files.wrap.hidden = true;
+      propHelp.hidden = false;
+      propHelp.textContent = tf('f_sub_propose_help', { name: personName(parent.requester) });
+    }
     var form = h('form', { id: 'new-form', onsubmit: function (ev) {
       ev.preventDefault();
       // FX17i: the button stays disabled for the whole create + attachments chain; a second tap creates nothing.
@@ -1395,7 +1412,7 @@
     }).then(function (r) { if (!r.ok) { showErr(slot, r); return false; } return true; });
   }
 
-  function evidenceList(items) {
+  function evidenceList(items, c, slot) {
     var ul = h('ul', { cls: 'files' });
     items.forEach(function (e) {
       var li = h('li', { 'data-evidence': String(e.id) });
@@ -1411,6 +1428,9 @@
       }
       info.appendChild(h('div', { cls: 'muted', text: personName(e.by) + ', ' + fmtTime(e.at) }));
       li.appendChild(info);
+      // v1.7.33: my own proof item, not sent yet with Submit, can be removed (the server says which: e.unsend)
+      if (e.unsend) li.appendChild(h('button', { type: 'button', cls: 'secondary small ev-unsend', 'aria-label': tf('unsend_label', { name: e.name }), text: t('btn_unsend'),
+        onclick: function () { act(c.id, 'unsend', { evidence: e.id }, slot); } }));
       ul.appendChild(li);
     });
     return ul;
@@ -1421,6 +1441,8 @@
     var after = d.after || {};
     // v1.6.8: a task a Penerima added for a Pemberi reads "Diusulkan, menunggu persetujuan <Pemberi>"
     var kind = e.kind === 'create' && after.status === 'usul' ? 'propose' : e.kind;
+    if (kind === 'approve' && after.status === 'jalan') kind = 'approve_start'; // v1.7.31: Setujui started it too
+    if (kind === 'create' && after.status === 'jalan') kind = 'create_start'; // v1.7.35: a sub-task of a started task
     var bits = [fmtTime(e.at), (e.actor ? personName(e.actor) : t('by_system')), kind === 'propose' ? tf('ev_propose', { name: personName(after.requester) }) : t('ev_' + kind)];
     if (e.kind === 'block') bits.push([after.waiting_on ? personName(after.waiting_on) : '', after.waiting_note || ''].filter(Boolean).join(': ')); // v1.7.29: either may be missing
     if (e.kind === 'due') bits.push(fmtDate(d.before && d.before.due) + ' -> ' + fmtDate(after.due));
@@ -1544,7 +1566,7 @@
 
       // v1.6: a task's sub-tasks (the ones this person may see); the task closes after them. Shown when there are some
       // or this person may add one (a sub-task whose parent is hidden from them must not look like a parent).
-      if (!c.parent && (r.data.subtasks.length || can.sub)) {
+      if (!c.parent && (r.data.subtasks.length || can.sub || can.sub_propose)) {
         var subs = r.data.subtasks;
         var shut = subs.filter(function (s) { return s.status === 'selesai' || s.status === 'batal'; }).length;
         box.appendChild(h('h2', { id: 'subs-h', text: t('lbl_subtasks') + (subs.length ? ' (' + tf('sub_count', { a: shut, b: subs.length }) + ')' : '') }));
@@ -1557,7 +1579,7 @@
               h('span', { cls: 'who' }, avatar(s.owner, 'sm'), h('span', { text: teamLabel(s) })))));
         });
         box.appendChild(subs.length ? sl : h('p', { cls: 'muted', text: t('no_subtasks') }));
-        if (can.sub) box.appendChild(h('div', { cls: 'row' }, h('button', { type: 'button', id: 'd-add-sub', cls: 'secondary', text: t('btn_add_sub'), onclick: function () {
+        if (can.sub || can.sub_propose) box.appendChild(h('div', { cls: 'row' }, h('button', { type: 'button', id: 'd-add-sub', cls: 'secondary', text: t('btn_add_sub'), onclick: function () {
           go('new', String(c.id));
         } })));
       }
@@ -1565,7 +1587,7 @@
       var proofs = r.data.evidence.filter(function (e) { return e.purpose === 'bukti'; });
       var attach = r.data.evidence.filter(function (e) { return e.purpose === 'lampiran'; });
       box.appendChild(h('h2', { text: t('lbl_proof') }));
-      box.appendChild(proofs.length ? evidenceList(proofs) : h('p', { cls: 'muted', text: t('no_proof') }));
+      box.appendChild(proofs.length ? evidenceList(proofs, c, slot) : h('p', { cls: 'muted', text: t('no_proof') }));
       if (can.evidence || can.attach) box.appendChild(evidenceForms(c, can.evidence ? 'bukti' : 'lampiran'));
       box.appendChild(h('h2', { text: t('lbl_attach') }));
       box.appendChild(attach.length ? evidenceList(attach) : h('p', { cls: 'muted', text: t('no_attach') }));
