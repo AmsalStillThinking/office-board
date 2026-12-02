@@ -477,19 +477,39 @@ repository, so what they do is written here.
   from the code, not seen on a screen). At the
   restart everyone with a task in Antri finds it in the bell, and a Pemberi finds the proof and proposals waiting for
   them. How many that is on the VPS was not read from this PC.
-- **Checks here, all without a server, database or browser:** the six changed code and test files parse (`node
+- **Checks without a server, database or browser:** the six changed code and test files parse (`node
   --check`); the dictionary has the same 412 keys and placeholders in id and en, the 12 new keys are in both, and
   every key `app.js` names outright is in it; the staff sheet at v1.8.11 equalled a fresh build before the change
   (same hash) and builds again after it; this copy's `app.js` has no second place that draws a bell item, a proof
   list, "+ Sub-tugas" or the "Jalan n/3" heading (the same count of such lines as the office board's file); of the
   155 mutants, every anchor is found exactly once except three that were stale before this version too
   (`history_viewer_counts`, `todo_edit_any_person`, `todo_description_dropped`).
-- **NOT run here: any test, any mutant, any browser look.** `team.test.mjs`, `pemberi.test.mjs` and
-  `notif.test.mjs` carry the new and rewritten tests and sign in through `helpers.mjs` (username and password
-  here); none of them, nor `server.test.mjs`, has run against this version. In the office board, with its own
-  sign-in, these passed when their version was made: the proposal tests PB8 and TM7, the bell tests NT1 to NT8, PB9,
-  and alone TM14 (remove a proof item), NT9 (the Pemberi's bell) and TM15 (the family count). Never run in either place: NT7 as
-  rewritten for v1.7.34, the older limit tests in `server.test.mjs`, `team.test.mjs` and `pemberi.test.mjs` after the
-  family count, and every mutant of these versions. The new tests were never seen failing against the older code.
-- **Not seen on a phone:** the Hapus button beside a proof item (it takes the general small button's 40 px, not
-  measured), the proposal form in Tugas baru's paired layout, and the longer bell texts at 320 px.
+- **Tests run here** (2 Dec 2026, after the first commit of this version, on the owner's word: three files, one at
+  a time, one throwaway PostgreSQL, stopped after). They sign in through `helpers.mjs`, with a username and a
+  password. `team.test.mjs` 16 of 16, `pemberi.test.mjs` 9 of 9, `notif.test.mjs` 9 of 9 on its second run. Its
+  first run was 8 of 9: NT4 added a person without a username, which this copy has refused since v1.8
+  (`username_bad`). That line is not part of this update, and `notif.test.mjs` was not in `run_tests.mjs`'s list (it
+  is missing from the office board's list too), so it cannot have passed here since v1.8 and no whole-suite run
+  showed it. NT4 now gives a username and the list names the file; no other test was changed for this copy, and the
+  whole suite has not run with it. Among the
+  passes are two that had run nowhere before: NT7 as rewritten for v1.7.34, and TM4 (the team's limit) after the
+  family count.
+- **One screen pass** (a hidden headless Chrome against the real server on the throwaway database, with the tests'
+  fictional people; the harness is NOT in this repository): 53 of 53, at 1280 and 390 px, the Pemberi's bell at 320
+  px too. Among them: "Jalan 1/3" on Papan Saya with two and then three running tasks of one family; the number on
+  the bell and its six new texts; the waiting items still listed after the bell was opened, the one-time item gone;
+  every bell item at the left edge and no text cut; Hapus beside each of my proof items (66 x 40 px, inside the
+  window, nothing over it), and pressing it removes the item on screen and in the database, with "Bukti dihapus" in
+  the history; "+ Sub-tugas" for a PIC who is not the Pemberi; the proposal form (the line naming the Pemberi, PIC
+  locked, Tim and Lampiran not shown, no sideways scroll, Buat tugas at the foot on a phone); Buat tugas making a
+  sub-task that waits for the task's Pemberi; the Pemberi's Setujui starting it, "Disetujui dan dimulai", and the
+  proposal leaving their bell; no page or console error. Three planted defects were each reported (a centred bell
+  item, a 20 px Hapus button, a help line 2000 px wide). All nine of its screenshots were looked at.
+- **Still not run:** `server.test.mjs` and the other test files (`fx`, `v15`, `rutin`, `ann`, `todo`, `pg`,
+  `rules`), every mutant, `browser_check.py` and the seat checks. None of those test files makes a sub-task,
+  approves a proposal or reads the bell (no `parent:`, `'approve'` or `notif` in them), and a task with no sub-task
+  counts toward the limit as before, so the new rules cannot change their results; what they share with the three
+  files that ran is the create, task-page and proof code. No code review of the ported logic was done here. Not
+  seen: English, dark mode, a real phone, an
+  on-screen keyboard over the proposal form, a refusal of Hapus on screen. The new tests were not seen failing
+  against the older code.

@@ -146,7 +146,7 @@ test('NT4 the seen mark: added at the newest event, kept by a restart, a person 
   assert.equal(marks(), before, 'a restart changes nobody\'s mark');
   assert.equal(await a.count(FAJAR), 1);
   const maxEvent = () => a.db.prepare('SELECT MAX(id) AS m FROM events').get().m;
-  const r = await a.req(D1, 'POST', '/api/people', { name: 'Hana Kusuma', role: 'staf' });
+  const r = await a.req(D1, 'POST', '/api/people', { name: 'Hana Kusuma', role: 'staf', username: 'hana' }); // v1.8: a new person needs a username
   assert.equal(r.status, 201, r.text);
   assert.equal(a.db.prepare('SELECT notif_seen_id FROM people WHERE id = ?').get(r.json.person.id).notif_seen_id, maxEvent() - 1, 'a new person starts at the newest event before their own');
   // an older database without the column: it is added at the newest event for everyone
