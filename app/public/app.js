@@ -1436,7 +1436,7 @@
     return ul;
   }
 
-  function eventLine(e) {
+  function eventLine(e, evidence) {
     var d = e.detail || {};
     var after = d.after || {};
     // v1.6.8: a task a Penerima added for a Pemberi reads "Diusulkan, menunggu persetujuan <Pemberi>"
@@ -1447,11 +1447,22 @@
     if (e.kind === 'block') bits.push([after.waiting_on ? personName(after.waiting_on) : '', after.waiting_note || ''].filter(Boolean).join(': ')); // v1.7.29: either may be missing
     if (e.kind === 'due') bits.push(fmtDate(d.before && d.before.due) + ' -> ' + fmtDate(after.due));
     if (e.kind === 'owner') bits.push(personName(d.before && d.before.owner) + ' -> ' + personName(after.owner));
-    if (e.kind === 'evidence' && after.name) bits.push(after.name);
+    // v1.7.36: the history keeps only the first 200 characters of a comment; the card's evidence holds all of it, so a cut
+    // comment ends in "…" with Baca selengkapnya. A removed item has no name here (server), so it gets neither.
+    var full = e.kind === 'evidence' && after.name && (evidence || []).filter(function (x) { return Number(x.id) === Number(after.evidence); })[0];
+    var more = full && full.name && full.name.length > after.name.length ? full.name : '';
+    if (e.kind === 'evidence' && after.name && !more) bits.push(after.name);
     if (e.kind === 'team' && after.members) bits.push(namesOf(after.members)); // v1.6
     if (e.kind === 'viewers') bits.push(d.parent_private ? t('ev_parent_private') : after['private'] ? namesOf(after.viewers || []) : t('lbl_everyone'));
     if (d.parent_cancelled) bits.push(t('ev_parent_cancelled'));
-    var li = h('li', { 'data-kind': e.kind, text: bits.join(' · ') });
+    var txt = more ? h('span', { cls: 'ev-full', text: after.name + '…' }) : null;
+    var btn = more ? h('button', { type: 'button', cls: 'link-btn ev-more', 'aria-expanded': 'false', text: t('read_more'), onclick: function () {
+      var open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      txt.textContent = open ? more : after.name + '…';
+      btn.textContent = t(open ? 'read_less' : 'read_more');
+    } }) : null;
+    var li = h('li', { 'data-kind': e.kind, text: bits.join(' · ') }, more ? [' · ', txt, ' ', btn] : null);
     if (d.reason) li.appendChild(h('div', { cls: 'muted', text: t('f_reason') + ': ' + d.reason }));
     return li;
   }
@@ -1593,7 +1604,7 @@
       box.appendChild(attach.length ? evidenceList(attach) : h('p', { cls: 'muted', text: t('no_attach') }));
       box.appendChild(h('h2', { text: t('lbl_history') }));
       var ul = h('ul', { cls: 'ev', id: 'history' });
-      r.data.events.forEach(function (e) { ul.appendChild(eventLine(e)); });
+      r.data.events.forEach(function (e) { ul.appendChild(eventLine(e, r.data.evidence)); });
       box.appendChild(ul);
     });
   };

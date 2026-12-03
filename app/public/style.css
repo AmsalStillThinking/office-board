@@ -290,8 +290,11 @@ label.check { display: flex; gap: 10px; align-items: center; font-weight: 400; m
 
 .ev { list-style: none; padding: 0; margin: 0; }
 .ev li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: break-word; }
+.ev .ev-full { white-space: pre-wrap; overflow-wrap: anywhere; } /* v1.7.36: a long comment in Riwayat, with its line breaks */
+.ev .ev-more { display: flex; width: fit-content; } /* on its own line: a 40px button inside the text made one line taller */
 .files { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.files li { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.files li { display: flex; gap: 10px; align-items: center; min-width: 0; /* v1.7.36: each proof/attachment item is its own card, like .subs li */
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .files .ev-info { min-width: 0; flex: 1 1 0; font-size: 14px; }
 .files .ev-comment { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* v1.6: the team and the people who may see a task, sub-tasks, the parent line. v1.6.6: the people are one name

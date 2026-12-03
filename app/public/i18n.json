@@ -411,7 +411,9 @@
   "lang_label": "Bahasa",
   "dark_mode": "Mode gelap",
   "back": "Kembali",
-  "filter_count": "{a} dari {b} tugas"
+  "filter_count": "{a} dari {b} tugas",
+  "read_more": "Baca selengkapnya",
+  "read_less": "Sembunyikan"
  },
  "en": {
   "app_name": "Office Board",
@@ -825,6 +827,8 @@
   "lang_label": "Language",
   "dark_mode": "Dark mode",
   "back": "Back",
-  "filter_count": "{a} of {b} tasks"
+  "filter_count": "{a} of {b} tasks",
+  "read_more": "Read more",
+  "read_less": "Show less"
  }
 }

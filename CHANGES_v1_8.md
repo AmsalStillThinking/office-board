@@ -513,3 +513,27 @@ repository, so what they do is written here.
   seen: English, dark mode, a real phone, an
   on-screen keyboard over the proposal form, a refusal of Hapus on screen. The new tests were not seen failing
   against the older code.
+
+## v1.8.13 (3 Dec 2026): proof items in their own boxes; Baca selengkapnya in Riwayat (Office Board v1.7.36)
+
+The owner asked for it on the office board ("every comment or Proof File have a border" and a "read more" in Riwayat
+"so they can see the complete sentence"), then: "Update on OFfice Board Hosting too". Screen files only; no database
+or server change.
+
+- **Bukti and Lampiran:** every item (a comment, a file or a link) sits in its own box with a thin border.
+- **Riwayat:** the server writes only the first 200 characters of a comment into the history. Such a line now ends
+  with "…" and a "Baca selengkapnya" button ("Read more") on its own line under the text; it shows the whole comment
+  in place, with its line breaks, and "Sembunyikan" ("Show less") shortens it again. The full text comes from the
+  task's own list of evidence. Lines that were complete before are unchanged; a removed item still shows no text.
+- **How it came over:** the same three-way merge as v1.8.12 (`git merge-tree`, base `6b52ab2`, the office board's
+  `b799dd8`). `app.js` and `style.css` merged with no conflict, and their added and removed lines are byte-for-byte
+  the office board's (24 lines). `i18n.json` conflicted only because both sides add keys at the end:
+  `read_more` and `read_less` were put after `filter_count` in both languages. CHANGES_v1_7.md left alone as before.
+  The next port's merge base is `b799dd8`.
+- **Checks here:** the dictionary has the same keys in the same order in both languages, English text for each, and
+  no value equal to a server sentence; `node --check app.js`; this server writes a comment into the history the same
+  way (200 characters, full text in the evidence list). The staff sheet rebuilds to the same bytes. A node script ran
+  this copy's `h()` and `eventLine()` against a small fake page: 14 of 14, and three planted bugs each failed their
+  own check. On the office board, one headless look at 1280 and 390 px, light and dark, measured the boxes and the
+  button (see its CHANGES_v1_7.md, v1.7.36). Not run here: any test file, a browser look at this copy's own layout.
+  The shop sees it only after a push and `bash office-board-vps.sh update` on the VPS.
