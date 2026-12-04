@@ -323,6 +323,11 @@ fieldset.ppick legend { font-weight: 600; padding: 0 4px; }
 .file-field input:focus-visible + .btn-like { outline: 2px solid var(--accent); outline-offset: 2px; }
 .field-title { font-weight: 600; margin: 12px 0 4px; }
 .file-names { overflow-wrap: break-word; min-width: 0; }
+/* v1.7.38: files chosen and not sent yet, each with its own Hapus. No box, so they do not look like the items already
+   sent (.files li); a long name wraps rather than widening the row past its Hapus. */
+.picked { flex: 1 1 100%; list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.picked li { display: flex; gap: 10px; align-items: center; justify-content: space-between; min-width: 0; }
+.picked li span { overflow-wrap: anywhere; min-width: 0; }
 .thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: 0 0 auto; }
 
 /* tables (numbers, review history, task facts) */

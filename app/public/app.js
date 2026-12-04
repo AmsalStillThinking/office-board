@@ -1355,7 +1355,7 @@
         subtasks: p ? [] : subRows.map(function (s) { return { title: s.title.value, owner: s.owner.value, due: s.due.value }; }) }).then(function (r) {
         if (!r.ok) { submit.removeAttribute('data-hold'); submit.disabled = false; return showErr(msg, r); }
         var id = r.data.card.id;
-        var list = p ? [] : Array.prototype.slice.call(files.input.files || []);
+        var list = p ? [] : files.files();
         var chain = Promise.resolve(true);
         var refusal = h('div', {});
         list.forEach(function (f) { chain = chain.then(function (okSoFar) { return okSoFar ? uploadOne(id, f, 'lampiran', refusal) : false; }); });
@@ -1397,12 +1397,38 @@
   function fileField(id, multiple) {
     var input = h('input', { id: id, type: 'file', cls: 'vh', multiple: multiple ? true : null });
     var names = h('span', { cls: 'muted file-names', text: t('no_file') });
+    // v1.7.38: a field for several files keeps its own list. Each pick adds to it (a file already listed is skipped),
+    // each listed file has its own Hapus, and the input is emptied after every pick so a file taken off can be picked
+    // again. files() is what will be sent; set(list) puts a list back (what an upload did not send).
+    var picked = [], ul = h('ul', { cls: 'picked' });
+    var show = function () {
+      clear(ul);
+      names.hidden = picked.length > 0;
+      picked.forEach(function (f, i) {
+        var del = h('button', { type: 'button', cls: 'secondary small', text: t('btn_unsend'), 'aria-label': tf('unpick_label', { name: f.name }), onclick: function () {
+          picked.splice(i, 1);
+          show();
+          (ul.querySelectorAll('button')[Math.min(i, picked.length - 1)] || input).focus(); // the focus stays in the panel
+        } });
+        ul.appendChild(h('li', {}, h('span', { text: f.name }), del));
+      });
+    };
     input.addEventListener('change', function () {
-      var l = Array.prototype.map.call(input.files || [], function (f) { return f.name; });
-      names.textContent = l.length ? l.join(', ') : t('no_file');
+      if (!multiple) {
+        var l = Array.prototype.map.call(input.files || [], function (f) { return f.name; });
+        names.textContent = l.length ? l.join(', ') : t('no_file');
+        return;
+      }
+      Array.prototype.forEach.call(input.files || [], function (f) {
+        if (!picked.some(function (p) { return p.name === f.name && p.size === f.size && p.lastModified === f.lastModified; })) picked.push(f);
+      });
+      input.value = '';
+      show();
     });
-    var wrap = h('div', { cls: 'file-field' }, input, h('label', { for: id, cls: 'btn-like', text: t('choose_file') }), names);
-    return { input: input, wrap: wrap };
+    var wrap = h('div', { cls: 'file-field' }, input, h('label', { for: id, cls: 'btn-like', text: t('choose_file') }), names, multiple ? ul : null);
+    return { input: input, wrap: wrap,
+      files: function () { return multiple ? picked.slice() : Array.prototype.slice.call(input.files || []); },
+      set: function (list) { input.value = ''; names.textContent = t('no_file'); picked = multiple ? list.slice() : []; show(); } };
   }
 
   function uploadOne(cardId, file, purpose, slot) {
@@ -1478,6 +1504,10 @@
         return showErr(e.body, r);
       }
       var c = deco(r.data.card), can = r.data.can;
+      // v1.7.37: drawn again for the same task (a comment, an upload, Mulai...): the comment and file form moves over
+      // as it is (evidenceForms) and the panel keeps its scroll position. Read before openDrawer clears the layer.
+      var old = layer.querySelector('#card-detail[data-id="' + c.id + '"]');
+      var keepForm = old && old.querySelector('#ev-form'), keepTop = old ? old.querySelector('.dr-body').scrollTop : 0;
       var slot = h('div', { cls: 'msg', id: 'card-msg' });
       var d = openDrawer('card-detail', 'card-title', [h('span', { cls: 'tag', text: t('type_' + c.type) }), h('span', { cls: 'tid', text: '#' + c.id })]);
       d.panel.setAttribute('data-id', String(c.id));
@@ -1522,7 +1552,9 @@
       if (can.unblock) acts.appendChild(h('button', { type: 'button', id: 'd-unblock', cls: 'secondary', text: t('btn_unblock'), onclick: function () {
         act(c.id, 'unblock', {}, slot).then(function (x) { if (!x.ok && /^limit_active/.test(x.data.error)) overrideRetry(c, 'unblock', slot, 'btn_unblock_override'); });
       } }));
-      if (can.proof) acts.appendChild(h('button', { type: 'button', id: 'd-proof', text: t('btn_proof'), onclick: function () { act(c.id, 'proof', {}, slot); } }));
+      var upHeld = !!(keepForm && keepForm.querySelector('#ev-upload[data-hold]')); // v1.7.37: Submit waits for a running upload
+      if (can.proof) acts.appendChild(h('button', { type: 'button', id: 'd-proof', text: t('btn_proof'), disabled: upHeld || null, 'data-hold': upHeld ? '1' : null,
+        onclick: function () { act(c.id, 'proof', {}, slot); } }));
       if (can.accept) acts.appendChild(h('button', { type: 'button', id: 'd-accept', text: t('btn_accept'), onclick: function () { act(c.id, 'accept', {}, slot); } }));
       if (can.ret) acts.appendChild(h('button', { type: 'button', id: 'd-return', cls: 'secondary', text: t('btn_return'), onclick: function () {
         clear(extra);
@@ -1599,31 +1631,73 @@
       var attach = r.data.evidence.filter(function (e) { return e.purpose === 'lampiran'; });
       box.appendChild(h('h2', { text: t('lbl_proof') }));
       box.appendChild(proofs.length ? evidenceList(proofs, c, slot) : h('p', { cls: 'muted', text: t('no_proof') }));
-      if (can.evidence || can.attach) box.appendChild(evidenceForms(c, can.evidence ? 'bukti' : 'lampiran'));
+      if (can.evidence || can.attach) box.appendChild(evidenceForms(c, can.evidence ? 'bukti' : 'lampiran', keepForm));
       box.appendChild(h('h2', { text: t('lbl_attach') }));
       box.appendChild(attach.length ? evidenceList(attach) : h('p', { cls: 'muted', text: t('no_attach') }));
       box.appendChild(h('h2', { text: t('lbl_history') }));
       var ul = h('ul', { cls: 'ev', id: 'history' });
       r.data.events.forEach(function (e) { ul.appendChild(eventLine(e, r.data.evidence)); });
       box.appendChild(ul);
+      box.scrollTop = keepTop;
     });
   };
 
-  function evidenceForms(c, purpose) {
+  // v1.7.37: the panel is drawn again after every action. ROUTES.card hands this form back (keep) and it is moved into
+  // the new panel as it is: a comment being typed survives an upload, files chosen survive a comment, and a running
+  // upload keeps its controls held (a control with data-hold stays disabled across the move). Several files may be
+  // chosen; they go one after another, never at once.
+  function evidenceForms(c, purpose, keep) {
+    if (keep && keep.getAttribute('data-purpose') === purpose) {
+      Array.prototype.forEach.call(keep.querySelectorAll('button, input, textarea'), function (el) { el.disabled = el.getAttribute('data-hold') === '1'; });
+      return keep;
+    }
     var slot = h('div', { cls: 'msg', id: 'ev-msg' });
-    var ff = fileField('ev-file', false), file = ff.input;
+    var ff = fileField('ev-file', true), file = ff.input;
     var note = h('textarea', { id: 'ev-comment', rows: '3', maxlength: '2000' });
-    return h('div', { cls: 'inline-form' },
+    var hold = function (els, on) { els.forEach(function (el) { el.disabled = on; if (on) el.setAttribute('data-hold', '1'); else el.removeAttribute('data-hold'); }); };
+    var send = h('button', { type: 'button', id: 'ev-add-comment', cls: 'secondary', text: t('add_comment'), onclick: function () {
+      hold([send], true);
+      act(c.id, 'comment', { text: note.value, purpose: purpose }, slot, function () {
+        hold([send], false); note.value = ''; // the files chosen stay chosen
+        if (!up.hasAttribute('data-hold')) clear(slot); // a running upload keeps its "Mengunggah..." line
+        render();
+      }).then(function (r) { if (!r.ok) hold([send], false); });
+    } });
+    var up = h('button', { type: 'button', id: 'ev-upload', cls: 'secondary', text: t('add_file'), onclick: function () {
+      var list = ff.files();
+      if (!list.length) return;
+      var big = list.filter(function (f) { return f.size > 15 * 1024 * 1024; })[0]; // refused before anything is sent
+      if (big) { clear(slot); slot.appendChild(h('p', { cls: 'err', role: 'alert', 'data-code': 'client_big', text: big.name + ': ' + t('err_file_big') })); return; }
+      // Submit waits too: tapped part-way, it would send the proof without the files still to come. The panel's own
+      // Submit is looked up each time (a redraw meanwhile makes a new one; ROUTES.card draws it held).
+      // The Hapus buttons of the chosen files are held as well (the list is not redrawn during a run).
+      var held = function () {
+        var p = layer.querySelector('#card-detail[data-id="' + c.id + '"] #d-proof');
+        return [up, file].concat(Array.prototype.slice.call(ff.wrap.querySelectorAll('button')), p ? [p] : []);
+      };
+      hold(held(), true);
+      var me = ME.id, done = 0;
+      var next = function () {
+        if (!ME || ME.id !== me) return; // signed out, or someone else signed in, during the upload: stop
+        if (done === list.length) { hold(held(), false); ff.set([]); clear(slot); return render(); } // the comment stays
+        showOk(slot, list.length > 1 ? tf('uploading_n', { a: done + 1, b: list.length }) : t('uploading'));
+        uploadOne(c.id, list[done], purpose, slot).then(function (ok) {
+          if (ok) { done++; return next(); }
+          hold(held(), false); // uploadOne has shown the refusal
+          ff.set(list.slice(done)); // v1.7.38: the files not sent stay in the list (a Hapus takes a refused one off)
+          if (!done) return; // nothing went: no redraw needed
+          // some went (the list shows them after the redraw); the rest are named
+          slot.appendChild(h('p', { cls: 'err', text: tf('upload_left', { names: list.slice(done).map(function (f) { return f.name; }).join(', ') }) }));
+          render();
+        });
+      };
+      next();
+    } });
+    return h('div', { cls: 'inline-form', id: 'ev-form', 'data-purpose': purpose },
       h('label', { for: 'ev-comment', text: t('f_comment') }), note,
-      h('div', { cls: 'row' }, h('button', { type: 'button', id: 'ev-add-comment', cls: 'secondary', text: t('add_comment'), onclick: function () {
-        act(c.id, 'comment', { text: note.value, purpose: purpose }, slot);
-      } })),
+      h('div', { cls: 'row' }, send),
       h('p', { cls: 'field-title', text: purpose === 'bukti' ? t('f_file_proof') : t('f_file_attach') }), ff.wrap,
-      h('div', { cls: 'row' }, h('button', { type: 'button', id: 'ev-upload', cls: 'secondary', text: t('add_file'), onclick: function () {
-        if (!file.files || !file.files[0]) return;
-        showOk(slot, t('uploading'));
-        uploadOne(c.id, file.files[0], purpose, slot).then(function (ok) { if (ok) render(); });
-      } })),
+      h('div', { cls: 'row' }, up),
       slot);
   }
 

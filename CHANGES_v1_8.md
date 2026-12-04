@@ -537,3 +537,40 @@ or server change.
   own check. On the office board, one headless look at 1280 and 390 px, light and dark, measured the boxes and the
   button (see its CHANGES_v1_7.md, v1.7.36). Not run here: any test file, a browser look at this copy's own layout.
   The shop sees it only after a push and `bash office-board-vps.sh update` on the VPS.
+
+## v1.8.14 (4 Dec 2026): several files in one upload, chosen files build a list (Office Board v1.7.37 and v1.7.38)
+
+The owner asked for it on the office board ("Make a multi upload feature, so user doesnt have to upload file one by
+one"; a sent comment must not clear the chosen file and an upload must not clear the comment; then "when user choose 1
+and open, he can choose another one without delete the other file. But they can delete the other file before
+uploading it"), then: "Do the same update for Hosting". Screen files only; no database or server change.
+
+- **Several files:** in the task panel's Bukti/Lampiran form and in Tugas baru's attachments, every "Pilih file" adds
+  to a list under the button; a file already listed is not added twice, and each listed file has its own Hapus until
+  it is sent. "Unggah file" sends the list one file after another ("Mengunggah 2 dari 5..."); the server still takes
+  one file per request, 15 MB each. A file over 15 MB is named and refused before anything is sent. If the server
+  refuses a file part-way, the upload stops; the files sent show in the list and the ones not sent stay chosen
+  ("Belum terunggah: ... File itu masih ada di pilihan."). Pengumuman keeps its single file.
+- **The other field is kept:** the task panel is still drawn again after every action, but the comment and file form
+  is moved into the new panel as it is: a sent comment empties the comment box and keeps the chosen files, an upload
+  keeps the comment being typed. The panel keeps its scroll position. Another task, or closing and reopening the
+  panel, starts with an empty form.
+- **While files go:** "Unggah file", "Pilih file", the Hapus buttons and Submit stay disabled until the last file is
+  in, even across a comment sent meanwhile (Submit tapped part-way would have sent the proof without the rest). Only
+  while the panel stays open: closed and reopened mid-upload, its Submit is live (by the code). Files left in the
+  list are not sent by Submit, only by "Unggah file".
+- **How it came over:** the same three-way merge (`git merge-tree`, base `b799dd8`, the office board's `365db89`).
+  `app.js`, `style.css` and `i18n.json` merged with no conflict, and their added and removed lines are byte-for-byte
+  the office board's (110, 5 and 10 lines). New keys `uploading_n`, `upload_left`, `unpick_label`, in the same order
+  in both languages after `read_less`. CHANGES_v1_7.md left alone as before. The next port's merge base is `365db89`.
+- **Checks here (each run allowed by the owner):** the dictionary parses with the same keys in both languages;
+  `node --check app.js`; the staff sheet rebuilds to the same bytes. The office board's headless Chrome check (real
+  screen files from this copy, a small fake server, no database, real clicks, typing and file choosing) passed 39 of
+  39 at 1280 px and 40 of 40 at 390 px, where one extra check confirmed this copy's phone layout was the one tested
+  (the phone media query matched and the bottom bar was fixed; an earlier 390 px run, also 39 of 39, had not
+  confirmed it). Cases: picks add up, a duplicate is skipped, Hapus before sending and after a comment redraw, a
+  comment keeps the files and an upload keeps the comment, a double tap and a comment during a held upload (each file
+  sent once, in order), Submit held during an upload, 2nd of 3 refused, 1st refused, a 16 MB file, another task and
+  close/reopen empty, Tugas baru with two picks and one Hapus; no page errors. Not run here: any test file (no server
+  change), English, dark mode, a real phone. The shop sees it only after a push and `bash office-board-vps.sh update`
+  on the VPS.

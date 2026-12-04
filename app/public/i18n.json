@@ -413,7 +413,10 @@
   "back": "Kembali",
   "filter_count": "{a} dari {b} tugas",
   "read_more": "Baca selengkapnya",
-  "read_less": "Sembunyikan"
+  "read_less": "Sembunyikan",
+  "uploading_n": "Mengunggah {a} dari {b}...",
+  "upload_left": "Belum terunggah: {names}. File itu masih ada di pilihan.",
+  "unpick_label": "Hapus dari pilihan: {name}"
  },
  "en": {
   "app_name": "Office Board",
@@ -829,6 +832,9 @@
   "back": "Back",
   "filter_count": "{a} of {b} tasks",
   "read_more": "Read more",
-  "read_less": "Show less"
+  "read_less": "Show less",
+  "uploading_n": "Uploading {a} of {b}...",
+  "upload_left": "Not uploaded: {names}. They are still in the files chosen.",
+  "unpick_label": "Remove from the files chosen: {name}"
  }
 }
