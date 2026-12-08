@@ -126,6 +126,7 @@ label.check { display: flex; gap: 10px; align-items: center; font-weight: 400; m
 .name-list li[aria-selected="true"] { font-weight: 600; }
 .name-list li.none { cursor: default; color: var(--muted); }
 .name-list li.none:hover { background: none; }
+.tag-list { position: static; margin-top: 4px; } /* v1.7.39: under the comment box, in the scrolling panel */
 
 /* badges: colour + word + icon */
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 7px; border-radius: 999px; font-size: 13px; font-weight: 700;

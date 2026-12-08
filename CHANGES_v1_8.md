@@ -574,3 +574,29 @@ uploading it"), then: "Do the same update for Hosting". Screen files only; no da
   close/reopen empty, Tugas baru with two picks and one Hapus; no page errors. Not run here: any test file (no server
   change), English, dark mode, a real phone. The shop sees it only after a push and `bash office-board-vps.sh update`
   on the VPS.
+
+## v1.8.15 (8 Dec 2026): tag someone in a comment with "@" (Office Board v1.7.39)
+
+The owner asked for the office board's comment tags here too ("Update it to Office Board Hosting too").
+
+- **Tagging:** in the task panel's comment box, "@" opens a list of the task's PIC, active team members and Pemberi,
+  never the writer. Typing on narrows it (a name or nick that starts with what was typed); Up/Down move, Enter, Tab
+  or a tap picks, Escape closes only the list, and any other key (Left, Home, Ctrl+A) closes it until the next
+  character typed. A pick writes "@" and the full name into the text. With the list closed, Enter makes a new line.
+  A letter or digit right before the "@" (an email address) opens nothing. A line under the box says "Ketik @ untuk
+  menandai orang di tugas ini."; a task with nobody else on it shows neither.
+- **What is a tag (server, `rules.mjs` `mentions`):** "@" and a person's name or nick, case ignored, no letter or
+  digit right before the "@" or right after the name, the longest name at each "@". Only the task's PIC, team and
+  Pemberi, never the writer, read from the whole comment; stored as `after.tags` on the comment's event. A nickname
+  changed in Pengaturan (v1.8.8) counts from then on.
+- **Bell:** who gets a comment is unchanged. The tagged person's item reads "Budi menandai Anda di komentar"; the
+  others on the task keep "... menulis komentar".
+- **How it came over:** the same three-way merge (`git merge-tree`, base `365db89`, the office board's `0039a31`).
+  Only CHANGES_v1_7.md conflicted (left alone, as before). The seven app files' added and removed lines are
+  byte-for-byte the office board's (153 lines, same order, numstat equal per file). The next port's merge base is
+  `0039a31`.
+- **Checks here:** `node --check` on the five changed code and test files; the dictionary parses with the same 420
+  keys in both languages; the staff sheet rebuilds to the same bytes. The owner allowed the rule test only:
+  `rules.test.mjs` 13/13. Not run here: `notif.test.mjs` (its new NT10 included), a browser look of the "@" list
+  (it has not run on the office board either), English, dark mode, a real phone. This is a server change: the shop
+  sees it only after a push and `bash office-board-vps.sh update` on the VPS, and an open page needs one reload.

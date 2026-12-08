@@ -417,7 +417,7 @@
             h('span', { text: n.todo ? (n.actor && n.actor !== me.id ? tf('notif_todo_by', { name: personName(n.actor) }) : t('notif_todo'))
               // v1.7.34: a task waiting for my decision as its Pemberi (proof to confirm, a proposal to approve)
               : tf(n.wait === 'proof' ? 'notif_confirm' : n.wait ? (n.propose ? 'notif_propose' : 'notif_approve')
-                : n.kind === 'create' ? 'notif_sub_started' : 'notif_comment', { name: personName(n.actor) }) }), // v1.7.35
+                : n.kind === 'create' ? 'notif_sub_started' : n.tag ? 'notif_tag' : 'notif_comment', { name: personName(n.actor) }) }), // v1.7.35, v1.7.39 a tag
             n.todo || n.wait ? null : h('span', { cls: 'vh', text: ', ' + t('notif_is_new') })),
           h('span', { cls: 'notif-title', text: n.title }),
           n.text ? h('span', { cls: 'notif-text', text: n.text }) : null,
@@ -1642,6 +1642,70 @@
     });
   };
 
+  // v1.7.39 (the app owner, 8 Dec 2026: "the PIC / Team can tag each other"; they chose "@" in the text, the Pemberi
+  // too): "@" in a comment lists the task's PIC, team and Pemberi under the box, and a pick writes "@" and the full name
+  // into the text, where the server finds the tag (rules.mjs mentions). Up/Down move, Enter or Tab picks, Escape closes
+  // only the list, any other key closes it until the next character typed; with the list closed every key does what it
+  // always did (Enter makes a new line).
+  function tagPicker(note, c) {
+    var ids = [c.owner].concat(c.members || [], [c.requester]);
+    var people = PEOPLE.filter(function (p) { return p.active && p.id !== ME.id && ids.indexOf(p.id) >= 0; });
+    if (!people.length) return null;
+    var list = h('ul', { id: 'ev-tag-list', cls: 'name-list tag-list', role: 'listbox', 'aria-label': t('tag_list'), hidden: true });
+    var shown = [], active = 0, at = -1;
+    var hide = function () { list.hidden = true; note.removeAttribute('aria-activedescendant'); };
+    var mark = function () {
+      Array.prototype.forEach.call(list.children, function (li, i) { li.classList.toggle('on', i === active); });
+      note.setAttribute('aria-activedescendant', list.children[active].id);
+      list.children[active].scrollIntoView({ block: 'nearest' });
+    };
+    var pick = function (p) {
+      var ins = '@' + p.name + ' ';
+      note.value = note.value.slice(0, at) + ins + note.value.slice(note.selectionEnd);
+      note.setSelectionRange(at + ins.length, at + ins.length);
+      hide();
+      note.focus();
+    };
+    var look = function () {
+      var before = note.value.slice(0, note.selectionStart);
+      at = before.lastIndexOf('@');
+      var q = before.slice(at + 1).toLowerCase();
+      // as the server reads it: no letter or digit right before the "@" (an email address), and not across lines
+      if (at < 0 || note.selectionStart !== note.selectionEnd || /[0-9a-zÀ-ɏ]/i.test(before.charAt(at - 1)) || q.length > 60 || q.indexOf('\n') >= 0) return hide();
+      shown = people.filter(function (p) { return [p.name, p.nick].some(function (l) { return !!l && l.toLowerCase().indexOf(q) === 0; }); });
+      if (!shown.length) return hide();
+      clear(list);
+      shown.forEach(function (p) {
+        list.appendChild(h('li', { id: 'ev-tag-o-' + p.id, role: 'option', 'aria-selected': 'false', 'data-person': p.id,
+          text: p.nick ? p.name + ' (' + p.nick + ')' : p.name, onclick: function () { pick(p); } }));
+      });
+      list.hidden = false;
+      active = 0;
+      mark();
+    };
+    note.setAttribute('aria-controls', list.id);
+    note.setAttribute('aria-describedby', 'ev-tag-help');
+    note.addEventListener('input', look);
+    note.addEventListener('click', look);
+    note.addEventListener('blur', hide);
+    note.addEventListener('keydown', function (ev) {
+      if (list.hidden) return;
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        active = ev.key === 'ArrowDown' ? Math.min(active + 1, shown.length - 1) : Math.max(active - 1, 0);
+        mark();
+      } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+        ev.preventDefault();
+        pick(shown[active]);
+      } else if (ev.key === 'Escape') {
+        ev.stopPropagation(); // the panel closes on the next Escape
+        hide();
+      } else hide(); // any other key may move the caret (Left, Home, Ctrl+A); one that types opens it again on 'input'
+    });
+    list.addEventListener('mousedown', function (ev) { ev.preventDefault(); }); // keeps the focus in the box (blur closes the list)
+    return h('div', {}, list, h('p', { cls: 'muted fhelp', id: 'ev-tag-help', text: t('tag_hint') }));
+  }
+
   // v1.7.37: the panel is drawn again after every action. ROUTES.card hands this form back (keep) and it is moved into
   // the new panel as it is: a comment being typed survives an upload, files chosen survive a comment, and a running
   // upload keeps its controls held (a control with data-hold stays disabled across the move). Several files may be
@@ -1694,7 +1758,7 @@
       next();
     } });
     return h('div', { cls: 'inline-form', id: 'ev-form', 'data-purpose': purpose },
-      h('label', { for: 'ev-comment', text: t('f_comment') }), note,
+      h('label', { for: 'ev-comment', text: t('f_comment') }), note, tagPicker(note, c),
       h('div', { cls: 'row' }, send),
       h('p', { cls: 'field-title', text: purpose === 'bukti' ? t('f_file_proof') : t('f_file_attach') }), ff.wrap,
       h('div', { cls: 'row' }, up),

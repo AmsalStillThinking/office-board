@@ -891,7 +891,8 @@ export function createApp(opts) {
       const rings = e.kind === 'create' ? after.status === 'jalan' && e.parent != null && (e.owner === me.id || e.on_team)
         : after.kind === 'comment' && (e.owner === me.id || e.requester === me.id || e.on_team) &&
         (after.evidence == null || !!q('SELECT 1 AS x FROM evidence WHERE id = ?').get(after.evidence)); // v1.7.33: not a removed one
-      if (rings) out.push({ ...e, after });
+      // v1.7.39: tag = this comment tags me (the people it can tag are the ones it rings already)
+      if (rings) out.push({ ...e, after, tag: Array.isArray(after.tags) && after.tags.includes(me.id) });
       if (out.length >= limit) break;
     }
     const todo = q(`SELECT COALESCE(e.id, 0) AS id, c.id AS card, e.actor, COALESCE(e.at, c.created_at) AS at, c.title FROM cards c
@@ -918,7 +919,7 @@ export function createApp(opts) {
   // waiting for my decision as their Pemberi (wait: 'proof' or 'approve'), which it does not take away either.
   add('GET', '/api/notifications', (ctx) => {
     send(ctx.res, 200, { items: notifRows(ctx.me, notifSeen(ctx.me), 100).map((e) => ({ id: e.id, card: e.card, title: e.title, actor: e.actor, at: e.at,
-      kind: e.kind === 'create' ? 'create' : 'comment', propose: !!e.propose, todo: !!e.todo, wait: e.wait || null,
+      kind: e.kind === 'create' ? 'create' : 'comment', propose: !!e.propose, todo: !!e.todo, wait: e.wait || null, tag: !!e.tag,
       text: e.kind === 'evidence' ? String(e.after.name || '') : '' })) });
   });
   // up to the newest one drawn; never past the newest event (so a bad number cannot hide the ones still to come)
@@ -1148,9 +1149,12 @@ export function createApp(opts) {
     assertEvidenceAllowed(me, c, purpose);
     const text = str(body.text, 2000);
     if (!text) refuse(400, 'need_comment');
+    // v1.7.39 (the app owner, 8 Dec 2026: "the PIC / Team can tag each other"; they chose "@" in the text, and the
+    // Pemberi too): the people on the task the full text tags, the writer excepted. Their bell item says so.
+    const tags = R.mentions(text, [...new Set([...teamOf(c), c.requester])].filter((id) => id && id !== me.id).map(getPerson).filter(Boolean));
     tx(() => {
       const info = q('INSERT INTO evidence(card, kind, purpose, name, "by", at) VALUES (?,?,?,?,?,?) RETURNING id').run(c.id, 'comment', purpose, text, me.id, now());
-      writeEvent(c.id, me.id, 'evidence', { after: { evidence: Number(info.lastInsertRowid), kind: 'comment', purpose, name: text.slice(0, 200) } });
+      writeEvent(c.id, me.id, 'evidence', { after: { evidence: Number(info.lastInsertRowid), kind: 'comment', purpose, name: text.slice(0, 200), ...(tags.length ? { tags } : {}) } });
     });
   });
   // v1.7.33 (the app owner, 1 Dec 2026: "unsend the Proof", and "if it was Kirim Bukti user cant unsend it"): the person

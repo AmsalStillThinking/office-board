@@ -170,3 +170,25 @@ export function median(nums) {
 export function pct(num, den) {
   return den ? Math.round((num / den) * 1000) / 10 : null;
 }
+
+// v1.7.39: the people a comment tags. A tag is "@" and a person's name or nick, case ignored, with no letter or digit
+// right before the "@" or right after the name (so "budi@mail.com" tags nobody, "(@Budi)" does). At each "@" the
+// longest name wins: "@Ani Wijaya" tags Ani Wijaya, not Ani. people: [{ id, name, nick }]; ids come back in that order.
+const WORD = /[\p{L}\p{N}]/u;
+export function mentions(text, people) {
+  const s = String(text).toLowerCase();
+  const hit = new Set();
+  for (let i = s.indexOf('@'); i >= 0; i = s.indexOf('@', i + 1)) {
+    if (i > 0 && WORD.test(s[i - 1])) continue;
+    let best = 0, ids = [];
+    for (const p of people) {
+      for (const label of [p.name, p.nick]) {
+        const l = String(label || '').toLowerCase();
+        if (!l || !s.startsWith(l, i + 1) || WORD.test(s[i + 1 + l.length] || '')) continue;
+        if (l.length > best) { best = l.length; ids = [p.id]; } else if (l.length === best) ids.push(p.id);
+      }
+    }
+    for (const id of ids) hit.add(id);
+  }
+  return people.filter((p) => hit.has(p.id)).map((p) => p.id);
+}

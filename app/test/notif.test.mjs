@@ -249,3 +249,36 @@ test('NT9 proof waiting for confirmation stays in its Pemberi\'s bell until Teri
   assert.deepEqual(back.map((n) => [n.card, n.wait, n.actor]), [[two, 'proof', EKO]]);
   assert.ok(back[0].id > first, 'it carries the newer proof');
 });
+
+test('NT10 a tag in a comment: the tagged person\'s item says so, the rest of the task get a plain one; only the task\'s people (v1.7.39)', T, async () => {
+  const a = await signedIn();
+  const c = await a.create(DEWI, { owner: EKO, members: [FAJAR] });
+  assert.equal((await a.act(EKO, c, 'start')).status, 200);
+  await a.readAll();
+  const tagsOf = () => JSON.parse(a.db.prepare("SELECT detail FROM events WHERE card = ? AND kind = 'evidence' ORDER BY id DESC").get(c).detail).after.tags;
+  const bellTags = async (w) => (await a.bell(w)).map((n) => [n.kind, n.card, n.actor, n.tag]);
+  // the PIC tags a team member; Gita is not on the task, and the writer's own name tags nobody
+  assert.equal((await a.act(EKO, c, 'comment', { text: 'Tolong cek @fajar nugroho, juga @Gita Maharani dan @Eko Saputro' })).status, 200);
+  assert.deepEqual(tagsOf(), [FAJAR], 'stored: Fajar only');
+  assert.deepEqual(await bellTags(FAJAR), [['comment', c, EKO, true]], 'Fajar: tagged');
+  assert.deepEqual(await bellTags(DEWI), [['comment', c, EKO, false]], 'the Pemberi, not tagged: a plain comment');
+  for (const w of [GITA, EKO, D1]) assert.equal(await a.count(w), 0, w + ': not on the task, or the writer');
+  // the team tags the Pemberi, past the 200 characters the history keeps
+  assert.equal((await a.act(FAJAR, c, 'comment', { text: 'x'.repeat(250) + ' @Dewi Kartika' })).status, 200);
+  assert.deepEqual(tagsOf(), [DEWI]);
+  assert.deepEqual(await bellTags(DEWI), [['comment', c, FAJAR, true]], 'the Pemberi: tagged');
+  assert.deepEqual(await bellTags(EKO), [['comment', c, FAJAR, false]]);
+  // the Pemberi's own note tags the PIC and the team
+  assert.equal((await a.act(DEWI, c, 'comment', { text: '@Eko Saputro @Fajar Nugroho cek lampiran', purpose: 'lampiran' })).status, 200);
+  assert.deepEqual(tagsOf(), [EKO, FAJAR]);
+  await a.readAll();
+  // no tag: no tags key; a tagged comment taken back before it is seen leaves the bell (v1.7.33)
+  assert.equal((await a.act(EKO, c, 'comment', { text: 'Tanpa tanda' })).status, 200); // the email case: rules.test
+  assert.equal(tagsOf(), undefined, 'nothing tagged, nothing stored');
+  await a.readAll();
+  assert.equal((await a.act(EKO, c, 'comment', { text: '@Fajar Nugroho batal' })).status, 200);
+  assert.equal(await a.count(FAJAR), 1);
+  const ev = a.db.prepare("SELECT id FROM evidence WHERE card = ? ORDER BY id DESC").get(c).id;
+  assert.equal((await a.act(EKO, c, 'unsend', { evidence: ev })).status, 200);
+  assert.equal(await a.count(FAJAR), 0, 'taken back: gone from the bell');
+});

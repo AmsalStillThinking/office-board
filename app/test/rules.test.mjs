@@ -99,3 +99,16 @@ test('schedule validation', () => {
   assert.equal(R.isDate('2026-02-29'), false);
   assert.equal(R.isDate('2028-02-29'), true);
 });
+
+test('v1.7.39 mentions: "@" and a name or nick, the longest name wins, no letter or digit on either side', () => {
+  const P = [{ id: 'a', name: 'Ani', nick: '' }, { id: 'b', name: 'Ani Wijaya', nick: 'Wiwi' }, { id: 'c', name: 'Joko', nick: 'Jo' }];
+  assert.deepEqual(R.mentions('@Ani Wijaya tolong', P), ['b'], 'the longer name wins at the same @');
+  assert.deepEqual(R.mentions('@ani, tolong', P), ['a'], 'case ignored; a comma ends the name');
+  assert.deepEqual(R.mentions('(@Wiwi) dan @Joko.', P), ['b', 'c'], 'a nick; a bracket and a full stop are edges; list order');
+  assert.deepEqual(R.mentions('kirim ke kantor@ani.co.id', P), [], 'a letter before the @: an email address tags nobody, even with a name after it');
+  assert.deepEqual(R.mentions('@Anita datang', P), [], 'a letter after the name: Anita is not Ani');
+  assert.deepEqual(R.mentions('@Jo2 lalu @Jo', P), ['c'], 'a digit after the name: not a tag; the second @ is');
+  assert.deepEqual(R.mentions('@Joko @joko @Jo', P), ['c'], 'each person once');
+  assert.deepEqual(R.mentions('@ Ani dan @', P), [], 'nothing right after the @');
+  assert.deepEqual(R.mentions('cek @Ani', P), ['a'], 'at the very end');
+});
