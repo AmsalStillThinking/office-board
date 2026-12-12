@@ -100,7 +100,7 @@ export function createApp(opts) {
   const activeCount = (person, family = 0) => q(`SELECT COUNT(DISTINCT COALESCE(c.parent, c.id)) AS n FROM cards c WHERE c.status = 'jalan'
     AND COALESCE(c.parent, c.id) <> ? AND (c.owner = ? OR EXISTS (SELECT 1 FROM card_people cp WHERE cp.card = c.id AND cp.person = ? AND cp.kind = 'member'))`).get(family, person, person).n;
   const familyOf = (c) => c.parent ?? c.id;
-  const pubPerson = (p) => ({ id: p.id, name: p.name, nick: p.nick, role: p.role, keeper: p.keeper, active: p.active });
+  const pubPerson = (p) => ({ id: p.id, name: p.name, nick: p.nick, role: p.role, keeper: p.keeper, updater: p.updater, active: p.active });
   // v1.6: the people on a task besides its PIC ('member'), and the people picked to see a private one ('viewer')
   const peopleOf = (cardId, kind) => q('SELECT person FROM card_people WHERE card = ? AND kind = ? ORDER BY person').all(cardId, kind).map((r) => r.person);
   const teamOf = (c) => [c.owner, ...peopleOf(c.id, 'member')];
@@ -116,7 +116,7 @@ export function createApp(opts) {
     q('INSERT INTO events(card, actor, at, kind, detail) VALUES (?,?,?,?,?)').run(card, actor, now(), kind, JSON.stringify(detail || {}));
   }
   // Fields are an internal fixed set (never client keys). Writes the row and its event in one transaction.
-  const CARD_FIELDS = new Set(['status', 'owner', 'due', 'waiting_on', 'waiting_note', 'waiting_since', 'koreksi', 'moved',
+  const CARD_FIELDS = new Set(['status', 'owner', 'due', 'waiting_on', 'waiting_name', 'waiting_note', 'waiting_since', 'koreksi', 'moved',
     'self_closed', 'started_at', 'proof_at', 'closed_at']);
   function changeCard(c, fields, actor, kind, extra) {
     const keys = Object.keys(fields);
@@ -251,7 +251,7 @@ export function createApp(opts) {
         const seen = r.private ? [...new Set(routine.viewers)].filter((p) => p !== r.owner && p !== requester && !team.includes(p) && here(p)) : [];
         tx(() => {
           const info = q(`INSERT INTO cards(title, body, requester, owner, due, hard, type, source, private, status, created_at, routine_key)
-            VALUES (?,?,?,?,?,?,?,?,?,'antri',?,?) RETURNING id`).run(r.title, '', requester, r.owner, due, r.hard, r.type, 'Lainnya', r.private ? 1 : 0, now(), key);
+            VALUES (?,?,?,?,?,?,?,?,?,'antri',?,?) RETURNING id`).run(r.title, r.note, requester, r.owner, due, r.hard, r.type, 'Lainnya', r.private ? 1 : 0, now(), key);
           const cid = Number(info.lastInsertRowid);
           for (const p of team) q("INSERT INTO card_people(card, person, kind) VALUES (?,?,'member')").run(cid, p);
           for (const p of seen) q("INSERT INTO card_people(card, person, kind) VALUES (?,?,'viewer')").run(cid, p);
@@ -482,7 +482,7 @@ export function createApp(opts) {
 
   add('GET', '/api/me', (ctx) => {
     const me = ctx.me;
-    const mine = { id: me.id, name: me.name, nick: me.nick, role: me.role, keeper: me.keeper, must_change_pin: me.must_change_pin };
+    const mine = { id: me.id, name: me.name, nick: me.nick, role: me.role, keeper: me.keeper, updater: me.updater, must_change_pin: me.must_change_pin };
     if (me.must_change_pin) return send(ctx.res, 200, { me: mine }); // FX17a: nothing else before the PIN is changed
     send(ctx.res, 200, {
       me: mine, settings: settings(), today: today(), types: R.TYPES,
@@ -731,9 +731,9 @@ export function createApp(opts) {
     const pin = tempPin();
     tx(() => {
       // v1.7.24: their bell starts now, not at the beginning of the events log
-      q('INSERT INTO people(id, name, nick, role, keeper, active, pin_hash, must_change_pin, notif_seen_id, username) VALUES (?,?,?,?,?,1,?,1,(SELECT COALESCE(MAX(id), 0) FROM events),?)')
-        .run(id, name, str(body.nick, 40), body.role, body.keeper ? 1 : 0, hashPin(pin), username);
-      writeEvent(null, me.id, 'person_add', { after: { id, name, role: body.role, keeper: body.keeper ? 1 : 0, username } });
+      q('INSERT INTO people(id, name, nick, role, keeper, updater, active, pin_hash, must_change_pin, notif_seen_id, username) VALUES (?,?,?,?,?,?,1,?,1,(SELECT COALESCE(MAX(id), 0) FROM events),?)')
+        .run(id, name, str(body.nick, 40), body.role, body.keeper ? 1 : 0, body.updater ? 1 : 0, hashPin(pin), username);
+      writeEvent(null, me.id, 'person_add', { after: { id, name, role: body.role, keeper: body.keeper ? 1 : 0, updater: body.updater ? 1 : 0, username } });
     });
     send(ctx.res, 201, { person: pubPerson(getPerson(id)), pin });
   });
@@ -857,14 +857,61 @@ export function createApp(opts) {
   }
   add('GET', '/api/announcements/new', (ctx) => send(ctx.res, 200, annNew(ctx.me)));
 
+  // ------------------------------------------------------------------ v1.7.43/v1.7.44: Pembaruan, the update box
+  // (the app owner, 10 Dec 2026: "so i can give a notification for a new Update", then v1.7.44: "keep it sticky at
+  // notification, so there's only one field information every Update"; SPEC_updates_v1_7_43.md). Notifikasi answers the
+  // NEWEST note only, as one box for everyone, its writer included. Only a person with the "Boleh menulis Pembaruan"
+  // tick (people.updater, set by a director) writes a new note or fixes the shown one; there is no remove. The newest
+  // note adds 1 to a person's bell count until the screen has marked its event (update_add, app_updates.event) read
+  // through the bell's own POST .../read; the floor (notif_seen_id) keeps it off someone added after it.
+  const canUpdate = (me) => me.updater === 1;
+  const getUpd = (id) => q('SELECT * FROM app_updates WHERE id = ?').get(id);
+  const latestUpd = () => q('SELECT * FROM app_updates ORDER BY id DESC LIMIT 1').get();
+  // v1.7.44: the newest note counts for me until I have seen it: not mine, above my floor, no read mark for its event
+  const updCounts = (me, u, seen) => !!u && u.author !== me.id && u.event > seen &&
+    !q('SELECT 1 AS x FROM notif_read WHERE person = ? AND event = ?').get(me.id, u.event);
+  const pubUpd = (u) => ({ id: u.id, title: u.title, body: u.body, author: u.author, event: u.event, created_at: u.created_at, edited_at: u.edited_at });
+  function updFields(body) {
+    const title = str(body.title, 200);
+    if (!title) refuse(400, 'need_upd_title');
+    const text = str(body.body, 5000);
+    if (!text) refuse(400, 'need_upd_body');
+    return { title, body: text };
+  }
+  add('POST', '/api/updates', async (ctx) => {
+    if (!canUpdate(ctx.me)) refuse(403, 'forbidden'); // shortcut only; repeated after the body (FX11)
+    const body = await readJson(ctx);
+    const me = ctx.me;
+    if (!canUpdate(me)) refuse(403, 'forbidden');
+    const f = updFields(body);
+    const id = tx(() => {
+      const t = now();
+      const ev = Number(q('INSERT INTO events(card, actor, at, kind, detail) VALUES (NULL,?,?,?,?) RETURNING id')
+        .run(me.id, t, 'update_add', JSON.stringify({ title: f.title })).lastInsertRowid);
+      return Number(q('INSERT INTO app_updates(title, body, author, event, created_at) VALUES (?,?,?,?,?) RETURNING id')
+        .run(f.title, f.body, me.id, ev, t).lastInsertRowid);
+    });
+    send(ctx.res, 201, { update: pubUpd(getUpd(id)) });
+  });
+  async function updEdit(ctx, id) {
+    if (!canUpdate(ctx.me)) refuse(403, 'forbidden');
+    const body = await readJson(ctx);
+    if (!canUpdate(ctx.me)) refuse(403, 'forbidden');
+    const f = updFields(body);
+    // no new event: a fix counts for nobody again
+    if (q('UPDATE app_updates SET title = ?, body = ?, edited_at = ? WHERE id = ?').run(f.title, f.body, now(), id).changes !== 1) refuse(404, 'not_found');
+    send(ctx.res, 200, { update: pubUpd(getUpd(id)) });
+  }
+
   // v1.7.24: the bell (the app owner's ask: "a new Comment to their task, or create a new task for them"). What rings
   // for a person, newest first, read from the events log: a comment someone else wrote on a task they are the PIC of,
   // on the team of or the Pemberi of; and a task someone else made naming them as its PIC or on its team (until
   // v1.7.31, which lists every task of theirs not started yet instead, below). Only tasks they can still see, so a
-  // private task they were taken off drops out. people.notif_seen_id (never sent) says which are new.
+  // private task they were taken off drops out. people.notif_seen_id (never sent) is the floor (v1.7.40, below).
+  // v1.7.44: the newest app-update note (Pembaruan) is no list item; it adds 1 to the count (notifNew) until seen.
   // The detail is matched here, not with ::jsonb in SQL: a "\u0000" in any event's detail (a pasted reason is kept
   // only there) would make that cast throw, and with it /api/me for everyone. JSON.parse reads it.
-  // ponytail: reads every evidence and create event since the mark (a few hundred here); a narrower query when it grows.
+  // ponytail: reads every unclicked evidence and create event on my tasks above the floor; a page of them if it grows.
   // v1.7.31 (the app owner, 1 Dec 2026: "The Outstanding Task should be on Notification, until its clicked Mulai"):
   // a task for me is no longer a one-time ring. Every task not started yet ('antri') that I am the PIC of or on the
   // team of is listed whatever the mark says, until someone presses Mulai (or it is cancelled or moved to someone
@@ -876,12 +923,20 @@ export function createApp(opts) {
   // they decide: proof sent and not yet accepted or sent back ('bukti', shown as of its latest proof), and a task a
   // Penerima proposed, not yet approved or turned down ('usul', with or without a parent). This replaces v1.7.30's
   // one-time ring for a proposed sub-task, which would otherwise show twice (both carry its create event's id).
+  // v1.7.40 (the app owner, 10 Dec 2026: "delete the notification only if user click it"): an event item (a comment, a
+  // tag, a sub-task that started itself) stays until its person clicks that one item (notif_read); opening the bell
+  // takes nothing away. notif_seen_id no longer moves: it stays the floor below which nothing is listed. The tasks
+  // not started yet and the tasks waiting for my decision keep their own rules (the owner chose that), so a click
+  // does not take them away. The events are narrowed to my tasks in SQL, as the floor no longer keeps the scan short.
   function notifRows(me, sinceId, limit) {
     const v = visibleClause(me);
     const rows = q(`SELECT e.id, e.card, e.actor, e.at, e.kind, e.detail, c.title, c.owner, c.requester, c.parent,
         EXISTS (SELECT 1 FROM card_people r WHERE r.card = c.id AND r.person = ? AND r.kind = 'member') AS on_team
       FROM events e JOIN cards c ON c.id = e.card
-      WHERE e.id > ? AND e.actor <> ? AND e.kind IN ('evidence', 'create') AND ${v.sql} ORDER BY e.id DESC`).all(me.id, sinceId, me.id, ...v.args);
+      WHERE e.id > ? AND e.actor <> ? AND e.kind IN ('evidence', 'create')
+        AND (c.owner = ? OR (e.kind = 'evidence' AND c.requester = ?) OR EXISTS (SELECT 1 FROM card_people r WHERE r.card = c.id AND r.person = ? AND r.kind = 'member'))
+        AND NOT EXISTS (SELECT 1 FROM notif_read n WHERE n.person = ? AND n.event = e.id)
+        AND ${v.sql} ORDER BY e.id DESC`).all(me.id, sinceId, me.id, me.id, me.id, me.id, me.id, ...v.args);
     const out = [];
     for (const e of rows) {
       let after;
@@ -910,23 +965,30 @@ export function createApp(opts) {
     return out.sort((x, y) => y.id - x.id).slice(0, limit);
   }
   const notifSeen = (me) => q('SELECT notif_seen_id AS s FROM people WHERE id = ?').get(me.id).s;
-  function notifNew(me) { return notifRows(me, notifSeen(me), 100).length; } // the screen shows 99+ past 99
+  function notifNew(me) { // the screen shows 99+ past 99
+    const seen = notifSeen(me);
+    return notifRows(me, seen, 100).length + (updCounts(me, latestUpd(), seen) ? 1 : 0);
+  }
   add('GET', '/api/notifications/count', (ctx) => send(ctx.res, 200, { n: notifNew(ctx.me) }));
-  // v1.7.27: the list holds only what is not seen yet (the app owner: once seen, it leaves the list), the newest 100
-  // like the count. The screen marks them seen once it has drawn them (POST .../seen), so a list that never arrived
-  // takes nothing away. ponytail: past 100 unseen, the older ones go with the mark; a page of them if that ever happens.
+  // v1.7.27: the list holds only what is not seen yet, the newest 100 like the count. Since v1.7.40 an item leaves
+  // only when it is clicked (POST .../read); loading the list marks nothing. ponytail: past 100, the older ones wait
+  // out of sight until newer ones are clicked; a page of them if that ever happens.
   // v1.7.31: plus the tasks not started yet (todo: true), which the mark does not take away. v1.7.34: and the tasks
   // waiting for my decision as their Pemberi (wait: 'proof' or 'approve'), which it does not take away either.
+  // v1.7.44: and the update box (the newest app-update note, or null) with whether I may write one (can_post). The box
+  // is not a list item; the screen marks its event read (POST .../read) once it has drawn it.
   add('GET', '/api/notifications', (ctx) => {
+    const u = latestUpd();
     send(ctx.res, 200, { items: notifRows(ctx.me, notifSeen(ctx.me), 100).map((e) => ({ id: e.id, card: e.card, title: e.title, actor: e.actor, at: e.at,
       kind: e.kind === 'create' ? 'create' : 'comment', propose: !!e.propose, todo: !!e.todo, wait: e.wait || null, tag: !!e.tag,
-      text: e.kind === 'evidence' ? String(e.after.name || '') : '' })) });
+      text: e.kind === 'evidence' ? String(e.after.name || '') : '' })), update: u ? pubUpd(u) : null, can_post: canUpdate(ctx.me) });
   });
-  // up to the newest one drawn; never past the newest event (so a bad number cannot hide the ones still to come)
-  add('POST', '/api/notifications/seen', async (ctx) => {
-    const upto = (await readJson(ctx)).upto; // a JSON number, as the list sent it (ids are BIGINT read as numbers)
-    if (!Number.isSafeInteger(upto) || upto < 0) refuse(400, 'bad_input');
-    q('UPDATE people SET notif_seen_id = GREATEST(notif_seen_id, LEAST(?, (SELECT COALESCE(MAX(id), 0) FROM events))) WHERE id = ?').run(upto, ctx.me.id);
+  // v1.7.40: the one item clicked leaves my list (only an event that exists is written, only for me). POST .../seen
+  // is gone: a page from before this change still sends it on every open, and a 404 marks nothing.
+  add('POST', '/api/notifications/read', async (ctx) => {
+    const id = (await readJson(ctx)).id; // a JSON number, as the list sent it (ids are BIGINT read as numbers)
+    if (!Number.isSafeInteger(id) || id < 1) refuse(400, 'bad_input');
+    q('INSERT INTO notif_read(person, event) SELECT ?, id FROM events WHERE id = ? ON CONFLICT DO NOTHING').run(ctx.me.id, id);
     send(ctx.res, 200, { n: notifNew(ctx.me) });
   });
   add('GET', '/api/announcements', (ctx) => {
@@ -1118,17 +1180,19 @@ export function createApp(opts) {
     if (!(onTeam(me, c) || isDir(me))) refuse(403, 'forbidden');
     if (c.status !== 'jalan') refuse(409, 'bad_state');
     // v1.7.29 (the owner, 28 Nov 2026): a person waited on OR a reason; a person given must still be a valid one
+    // v1.7.40 (the owner, 10 Dec 2026): or the typed name of someone not on Office Board, kept only when no person is picked
     const id = str(body.waiting_on, 40);
     const who = id ? getPerson(id) : null;
+    const name = id ? '' : str(body.waiting_name, 100);
     const note = str(body.note, 500);
-    if (id ? (!who || !who.active || teamOf(c).includes(who.id)) : !note) refuse(400, 'need_waiting_on');
-    changeCard(c, { status: 'tunggu', waiting_on: who ? who.id : null, waiting_note: note || null, waiting_since: now() }, me.id, 'block');
+    if (id ? (!who || !who.active || teamOf(c).includes(who.id)) : !name && !note) refuse(400, 'need_waiting_on');
+    changeCard(c, { status: 'tunggu', waiting_on: who ? who.id : null, waiting_name: name || null, waiting_note: note || null, waiting_since: now() }, me.id, 'block');
   });
   ACTIONS.set('unblock', (me, c, body) => {
     if (!(onTeam(me, c) || isDir(me))) refuse(403, 'forbidden');
     if (c.status !== 'tunggu') refuse(409, 'bad_state');
     const ov = checkLimit(me, teamOf(c), body, c.owner, familyOf(c));
-    changeCard(c, { status: 'jalan', waiting_on: null, waiting_note: null, waiting_since: null }, me.id, 'unblock', ov ? { override: true, reason: ov.reason } : undefined);
+    changeCard(c, { status: 'jalan', waiting_on: null, waiting_name: null, waiting_note: null, waiting_since: null }, me.id, 'unblock', ov ? { override: true, reason: ov.reason } : undefined);
   });
   ACTIONS.set('link', (me, c, body) => {
     const purpose = body.purpose === 'lampiran' ? 'lampiran' : 'bukti';
@@ -1514,6 +1578,7 @@ export function createApp(opts) {
     if (body.nick !== undefined) next.nick = str(body.nick, 40);
     if (body.role !== undefined) { if (!['direktur', 'staf'].includes(body.role)) refuse(400, 'bad_input'); next.role = body.role; }
     if (body.keeper !== undefined) next.keeper = body.keeper ? 1 : 0;
+    if (body.updater !== undefined) next.updater = body.updater ? 1 : 0; // v1.7.43; an old dialog leaves it out and keeps it
     if (body.active !== undefined) next.active = body.active ? 1 : 0;
     // checked only when it changes: one filled from an old id may not meet today's rule, and the dialog always sends it
     if (body.username !== undefined && normUsername(body.username) !== p.username) next.username = checkUsername(body.username, p.id);
@@ -1523,7 +1588,7 @@ export function createApp(opts) {
       if (n > 0) refuse(409, 'has_routines', { n });
     }
     tx(() => {
-      q('UPDATE people SET name = ?, nick = ?, role = ?, keeper = ?, active = ?, username = ? WHERE id = ?').run(next.name, next.nick, next.role, next.keeper, next.active, next.username, p.id);
+      q('UPDATE people SET name = ?, nick = ?, role = ?, keeper = ?, updater = ?, active = ?, username = ? WHERE id = ?').run(next.name, next.nick, next.role, next.keeper, next.updater, next.active, next.username, p.id);
       if (!next.active) q('DELETE FROM sessions WHERE person = ?').run(p.id);
       writeEvent(null, me.id, 'person', { person: p.id, before: { ...pubPerson(p), username: p.username }, after: { ...pubPerson(next), username: next.username } });
     });
@@ -1559,6 +1624,7 @@ export function createApp(opts) {
     ['POST', /^\/api\/announcements\/(\d{1,12})\/edit$/, (ctx, m) => annEdit(ctx, Number(m[1]))],
     ['POST', /^\/api\/announcements\/(\d{1,12})\/archive$/, (ctx, m) => annArchive(ctx, Number(m[1]))],
     ['POST', /^\/api\/announcements\/(\d{1,12})\/file$/, (ctx, m) => annUpload(ctx, Number(m[1]))],
+    ['POST', /^\/api\/updates\/(\d{1,12})\/edit$/, (ctx, m) => updEdit(ctx, Number(m[1]))],
     ['GET', /^\/fa\/(\d{1,12})$/, (ctx, m) => serveAnnFile(ctx, Number(m[1]))],
   ];
 

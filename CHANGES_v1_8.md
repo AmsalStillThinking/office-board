@@ -600,3 +600,34 @@ The owner asked for the office board's comment tags here too ("Update it to Offi
   `rules.test.mjs` 13/13. Not run here: `notif.test.mjs` (its new NT10 included), a browser look of the "@" list
   (it has not run on the office board either), English, dark mode, a real phone. This is a server change: the shop
   sees it only after a push and `bash office-board-vps.sh update` on the VPS, and an open page needs one reload.
+
+## v1.8.16 (12 Dec 2026): the office board's v1.7.40 to v1.7.46
+
+The owner asked for all of it here ("Need to update all to Hosting").
+
+- **v1.7.40 Tunda:** a hold can wait for "Orang lain", a name typed for someone not on the board (`cards.waiting_name`).
+  A bell comment or tag item stays until that item is clicked (`notif_read`, `POST .../read`); opening the bell no
+  longer marks anything seen, and the old seen call is gone.
+- **v1.7.41:** the typed Tunda name sits beside "Menunggu siapa" and wraps by its own box.
+- **v1.7.42 Ubah in the facts rows:** the task panel's PIC, Tim, Tenggat and Yang melihat rows each carry a small
+  Ubah button that opens the same form above the table. The four buttons above (Ubah tenggat, Ganti pemilik, Ubah tim,
+  Siapa yang melihat) are gone. Only Batalkan stays there, and it stays behind Lainnya on a phone (`act-more`, v1.8.9).
+  The rows keep their `data-k`, so the phone's wide lines still apply.
+- **v1.7.43 and v1.7.44 Pembaruan:** app-update notes. A director gives a person the tick "Boleh menulis Pembaruan"
+  (`people.updater`, in the Orang dialog beside Penjaga). The newest note shows as one box at the top of Notifikasi,
+  counts +1 until seen, and has Ubah and Pembaruan baru for those who may write; no page, no Hapus.
+- **v1.7.45:** the Notifikasi dialog is larger (960 px wide, up to 90% high; the list scrolls).
+- **v1.7.46 Catatan:** a task made from a routine now carries the routine's Catatan as its description, so it shows in
+  the task panel. Tasks made earlier keep an empty description.
+- **Here only:** Hosting's sign-in username stays in every merged line (`person_add` and the person update write it
+  beside `updater`; the Orang dialog sends both and keeps the v1.8.8 changed-only name and nickname). Three test calls
+  that add a person now give a username (notif NT4, updates twice).
+- **How it came over:** `git merge-tree`, base `0039a31`, the office board's `3dd0305`. CHANGES_v1_7.md conflicted and
+  is left alone, as before; eleven hunks in db.mjs, server.mjs, app.js, notif.test.mjs and run_tests.mjs were
+  resolved by hand as above. Per-file added and removed lines equal the office board's range, file for file. The next
+  port's merge base is `3dd0305`.
+- **Checks here:** `node --check` on the six changed code and test files, no conflict marker left, both dictionaries
+  parse, the staff sheet rebuilds to the same bytes. Not run here: any test file (the owner's PC crashes under test
+  load, so none was started without leave), a browser look at the Ubah rows, the Notifikasi box or the phone layout,
+  English, dark mode. This is a server change: the shop sees it only after a push and `bash office-board-vps.sh update`
+  on the VPS, and an open page needs one reload.

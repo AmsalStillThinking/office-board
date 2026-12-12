@@ -19,7 +19,7 @@
   var HISTORY_WHO = ''; // v1.7.16: the person a director picked on Riwayat Tugas ('' = everyone), kept like OFFICE
   var AVATAR_BG = ['#112D4E', '#2E5A88', '#3F72AF', '#4D6A92', '#1D4E7A', '#365F91'];
   var ANN_NEW = 0; // v1.7: posts by others since my last visit to Pengumuman (the count beside it in the menu)
-  var NOTIF_NEW = 0; // v1.7.24: the bell's count (comments on my tasks, tasks made for me) since I last opened it
+  var NOTIF_NEW = 0; // the bell's count: the items in its list (v1.7.40: an item leaves when it is clicked; v1.7.43: notes too)
 
   // v1.7.25: EN/ID and dark mode are back as each person's choice, kept in this browser (v1.5 had one language only).
   // index.html loads this file without defer, so the saved theme is on the page before it is first drawn. The key is
@@ -112,6 +112,8 @@
   // v1.8.8: a name box counts as changed only when its trimmed text differs from what it was filled with, as the server
   // trims too: a stray space in an untouched box must not send the stale value it still holds
   function edited(text, was) { return String(text).trim() !== String(was || '').trim(); }
+  // whom a task on hold waits for: a person on the board, or (v1.7.40) the name typed for someone who is not
+  function waitingWho(x) { return x.waiting_on ? personName(x.waiting_on) : (x.waiting_name || ''); }
   function fmtDate(s) { return s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; }
   function fmtTime(ms) {
     var d = new Date(ms + 8 * 3600 * 1000).toISOString();
@@ -390,27 +392,38 @@
   }
   setInterval(notifPoll, 60000);
   document.addEventListener('visibilitychange', notifPoll);
-  // the list: the newest 30, the new ones marked; opening it marks them seen. A pick closes it and opens the task.
+  // the list: the newest 100 not clicked yet; opening it marks no list item. A pick closes it and opens the task.
+  // v1.7.44 (the owner: "keep it sticky at notification, so there's only one field information every Update"): above
+  // the list, one box with the newest app-update note (updBox). Drawing it marks that note seen, so it stops counting.
   function notifDialog() {
     var me = ME;
+    var box = h('div', { id: 'notif-upd-slot' });
     var list = h('div', { cls: 'notif-list' }, h('p', { cls: 'muted', text: t('loading') }));
     var dlg = h('dialog', { id: 'notif-dlg', cls: 'dlg notif-dlg', 'aria-labelledby': 'notif-dlg-h', onclose: function () {
       if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
     } },
       h('div', { cls: 'dr-head' }, h('h1', { id: 'notif-dlg-h', cls: 'dr-title', text: t('notif') }),
         h('button', { type: 'button', id: 'notif-dlg-close', cls: 'icon-btn secondary', 'aria-label': t('close'), onclick: function () { dlg.close(); } }, icon('close'))),
-      h('div', { cls: 'dr-body' }, list));
+      h('div', { cls: 'dr-body' }, box, list));
     layer.appendChild(dlg);
     dlg.showModal();
-    api('GET', '/api/notifications').then(function (r) {
+    var load = function () { // again after Simpan in the box's form
+      api('GET', '/api/notifications').then(function (r) {
       if (ME !== me || !dlg.isConnected) return;
-      clear(list);
+      var fid = document.activeElement && document.activeElement.id;
+      clear(box); clear(list);
       if (!r.ok) return showErr(list, r);
-      if (!r.data.items.length) { notifCount(0); return list.appendChild(h('p', { cls: 'muted', text: t('notif_none') })); }
+      var u = r.data.update;
+      if (u || r.data.can_post) box.appendChild(updBox(u, r.data.can_post, load));
+      if (!r.data.items.length) list.appendChild(h('p', { cls: 'muted', text: t('notif_none') }));
+      else {
       var ul = h('ul', { cls: 'notif-items' });
-      r.data.items.forEach(function (n) { // v1.7.27: the list holds only new ones; v1.7.31: and my tasks not started yet
+      r.data.items.forEach(function (n) { // v1.7.40: the ones not clicked yet; v1.7.31: and my tasks not started yet
         ul.appendChild(h('li', {}, h('button', { type: 'button', cls: 'notif-item is-new', 'data-card': String(n.card), onclick: function () {
           dlg.close(); // the bell has the focus again (a closed <dialog> gives it back), so the panel returns it there
+          // v1.7.40: only the item clicked leaves the bell; a task not started yet or waiting for my decision stays
+          // until it is started or decided, so it sends nothing
+          if (!n.todo && !n.wait) api('POST', '/api/notifications/read', { id: n.id }).then(function (s) { if (s.ok && ME === me) notifCount(s.data.n); });
           go('card', String(n.card));
         } },
           h('span', { cls: 'notif-what' }, h('span', { cls: 'notif-dot', 'aria-hidden': 'true' }),
@@ -424,9 +437,36 @@
           h('span', { cls: 'notif-at', text: fmtTime(n.at) }))));
       });
       list.appendChild(ul);
-      // drawn, so seen: the next open shows only what came after (a mark that failed to save shows them again)
-      api('POST', '/api/notifications/seen', { upto: r.data.items[0].id }).then(function (s) { if (s.ok && ME === me) notifCount(s.data.n); });
-    });
+      }
+      // v1.7.44: the box is seen now; the read answer carries the new count. With no box the badge matches the list
+      // (v1.7.40: opening the bell takes nothing away).
+      if (u) api('POST', '/api/notifications/read', { id: u.event }).then(function (s) { if (s.ok && ME === me) notifCount(s.data.n); });
+      else notifCount(r.data.items.length);
+      var f = fid && document.getElementById(fid); // a redraw after Simpan: back to the button that had the focus
+      if (f && (document.activeElement === document.body || document.activeElement === dlg)) f.focus();
+      });
+    };
+    load();
+  }
+  // v1.7.44: the one app-update box at the top of Notifikasi. u: the newest note, or null; can: this person may write
+  // (the server checks again). Ubah fixes the shown note (counts for nobody again); "Pembaruan baru" writes a new one,
+  // which replaces the box for everyone and counts again.
+  function updBox(u, can, reload) {
+    var acts = can ? h('div', { cls: 'row ann-acts' },
+      u ? h('button', { type: 'button', id: 'upd-edit-' + u.id, cls: 'secondary small', 'aria-label': tf('upd_edit_label', { title: u.title }), text: t('upd_edit'),
+        onclick: function () { openUpdForm(reload, u); } }) : null,
+      h('button', { type: 'button', id: 'upd-new', cls: 'secondary small', text: t(u ? 'upd_again' : 'upd_new_btn'), onclick: function () { openUpdForm(reload); } })) : null;
+    if (!u) return h('section', { cls: 'ann notif-upd', id: 'notif-upd', 'aria-label': t('notif_update') },
+      h('p', { cls: 'muted notif-upd-kind', text: t('notif_update') }), h('p', { cls: 'muted', text: t('upd_empty') }), acts);
+    return h('section', { cls: 'ann notif-upd', id: 'notif-upd', 'aria-labelledby': 'notif-upd-k notif-upd-h' },
+      h('p', { cls: 'muted notif-upd-kind', id: 'notif-upd-k', text: t('notif_update') }),
+      h('h2', { id: 'notif-upd-h', text: u.title }),
+      h('div', { cls: 'meta' },
+        h('span', { cls: 'who' }, avatar(u.author, 'sm'), h('span', { text: personName(u.author) })),
+        h('span', { text: fmtTime(u.created_at) }),
+        u.edited_at ? h('span', { text: tf('upd_edited', { d: fmtDate(dayOf(u.edited_at)) }) }) : null),
+      h('p', { cls: 'body', text: u.body }),
+      acts);
   }
   // v1.7: the count of new posts beside Pengumuman (sidebar; v1.8.11: the phone's Pengumuman tab)
   function annBadge(n) { return n > 0 ? h('span', { cls: 'nav-n' }, String(n), h('span', { cls: 'vh', text: ' ' + t('ann_count_label') })) : null; }
@@ -736,12 +776,19 @@
   function blockForm(c, slot, wrap) {
     var sel = peopleSelect('block-who-' + c.id, [c.owner].concat(c.members || []), true); // never someone on the team
     sel.className = 'block-who';
+    // v1.7.40: someone not on Office Board, by the name typed in the box this option shows
+    sel.appendChild(h('option', { value: '__other', text: t('waiting_other') }));
+    var name = h('input', { cls: 'block-name', id: 'block-name-' + c.id, type: 'text', maxlength: '100' });
+    var nameRow = h('div', { hidden: true }, h('label', { for: name.id, text: t('f_waiting_name') }), name);
+    sel.addEventListener('change', function () { nameRow.hidden = sel.value !== '__other'; });
     var note = h('input', { cls: 'block-note', id: 'block-note-' + c.id, type: 'text', maxlength: '500' });
     var f = h('form', { cls: 'inline-form block-form', onsubmit: function (ev) {
       ev.preventDefault();
-      act(c.id, 'block', { waiting_on: sel.value, note: note.value }, slot);
+      var other = sel.value === '__other';
+      act(c.id, 'block', { waiting_on: other ? '' : sel.value, waiting_name: other ? name.value : '', note: note.value }, slot);
     } },
-      h('label', { for: sel.id, text: t('f_waiting_on') }), sel,
+      // v1.7.41 (owner): the typed name sits beside Menunggu siapa, not under it, where the form's own box has room
+      h('div', { cls: 'block-pair' }, h('div', {}, h('label', { for: sel.id, text: t('f_waiting_on') }), sel), nameRow),
       h('label', { for: note.id, text: t('f_note') }), note,
       h('div', { cls: 'row' }, h('button', { type: 'submit', cls: 'block-send', text: t('btn_send') })));
     wrap.appendChild(f);
@@ -805,7 +852,7 @@
     var meta = h('div', { cls: 'meta' },
       ageBadge(c.age), c.macet ? macetBadge() : null, statusBadge(c.status),
       h('span', { cls: 'due', text: t('lbl_due') + ': ' + fmtDate(c.due) + (due ? ' · ' + due : '') }),
-      c.status === 'tunggu' && (c.waiting_on || c.waiting_note) ? h('span', { text: c.waiting_on ? t('lbl_waiting_on') + ': ' + personName(c.waiting_on) : t('f_note') + ': ' + c.waiting_note }) : null, // v1.7.29: a person or a reason
+      c.status === 'tunggu' && (waitingWho(c) || c.waiting_note) ? h('span', { text: waitingWho(c) ? t('lbl_waiting_on') + ': ' + waitingWho(c) : t('f_note') + ': ' + c.waiting_note }) : null, // v1.7.29: a person or a reason
       c.status === 'bukti' && c.macet ? h('span', { cls: 'waiting-confirm', text: t('waiting_confirm') + ': ' + personName(c.requester) }) : null);
     el.appendChild(meta);
     el.appendChild(h('div', { cls: 'card-foot' }, h('span', { cls: 'who' }, avatar(c.owner, 'sm'), h('span', { text: teamLabel(c) })),
@@ -1470,7 +1517,7 @@
     if (kind === 'approve' && after.status === 'jalan') kind = 'approve_start'; // v1.7.31: Setujui started it too
     if (kind === 'create' && after.status === 'jalan') kind = 'create_start'; // v1.7.35: a sub-task of a started task
     var bits = [fmtTime(e.at), (e.actor ? personName(e.actor) : t('by_system')), kind === 'propose' ? tf('ev_propose', { name: personName(after.requester) }) : t('ev_' + kind)];
-    if (e.kind === 'block') bits.push([after.waiting_on ? personName(after.waiting_on) : '', after.waiting_note || ''].filter(Boolean).join(': ')); // v1.7.29: either may be missing
+    if (e.kind === 'block') bits.push([waitingWho(after), after.waiting_note || ''].filter(Boolean).join(': ')); // v1.7.29: either may be missing
     if (e.kind === 'due') bits.push(fmtDate(d.before && d.before.due) + ' -> ' + fmtDate(after.due));
     if (e.kind === 'owner') bits.push(personName(d.before && d.before.owner) + ' -> ' + personName(after.owner));
     // v1.7.36: the history keeps only the first 200 characters of a comment; the card's evidence holds all of it, so a cut
@@ -1525,26 +1572,38 @@
       // v1.6.8: added by its Penerima; nothing can be done on it until its Pemberi approves
       if (c.status === 'usul') box.appendChild(h('p', { cls: 'muted', id: 'd-pending', text: tf('pending_line', { name: personName(c.requester) }) }));
       var dl = h('table', { cls: 'facts' });
-      var row = function (k, v) { dl.appendChild(h('tr', { 'data-k': k }, h('th', { text: t(k) }), h('td', { text: v }))); }; // v1.8.9: k = the phone's wide lines
-      row('lbl_owner', personName(c.owner));
-      if (c.members.length) row('lbl_team', namesOf(c.members));
+      var extra = h('div', { cls: 'extra' });
+      // v1.7.42 (owner): Ubah sits in the row it changes (it was Ubah tenggat, Ganti pemilik, Ubah tim and Siapa yang
+      // melihat in the buttons above). The form still opens above the table; its first field takes the focus.
+      var row = function (k, v, id, form) {
+        var cell = form ? h('td', {}, h('div', { cls: 'fact-line' }, h('span', { text: v }),
+          h('button', { type: 'button', id: id, cls: 'secondary small', text: t('fact_edit'), 'aria-label': t('fact_edit') + ' ' + t(k), onclick: function () {
+            clear(extra);
+            var f = form();
+            extra.appendChild(f);
+            f.querySelector('input, select').focus();
+          } }))) : h('td', { text: v });
+        dl.appendChild(h('tr', { 'data-k': k }, h('th', { text: t(k) }), cell)); // v1.8.9: k = the phone's wide lines
+      };
+      row('lbl_owner', personName(c.owner), 'd-owner', can.owner && function () { return ownerForm(c, slot); });
+      if (c.members.length || can.team) row('lbl_team', namesOf(c.members), 'd-team', can.team && function () { return teamForm(c, slot); });
       row('lbl_requester', personName(c.requester));
-      row('lbl_due', fmtDate(c.due) + (c.hard ? ' · ' + t('lbl_hard') : ''));
+      row('lbl_due', fmtDate(c.due) + (c.hard ? ' · ' + t('lbl_hard') : ''), 'd-due', can.due && function () { return dueForm(c, slot); });
       row('f_type', t('type_' + c.type));
       row('f_source', t('src_' + c.source));
-      if (c.status === 'tunggu' && c.waiting_on) row('lbl_waiting_on', personName(c.waiting_on)); // v1.7.29: a person, a reason, or both
+      row('lbl_viewers', c['private'] ? t('lbl_private') + ': ' + t('f_viewers_help') + (c.parent ? ' ' + t('f_viewers_help_sub') : '') +
+        (r.data.viewers.length ? ' ' + t('lbl_also') + ' ' + namesOf(r.data.viewers) : '') : t('lbl_everyone'),
+        'd-viewers', can.viewers && function () { return viewersForm(c, r.data.viewers, slot); });
+      if (c.status === 'tunggu' && waitingWho(c)) row('lbl_waiting_on', waitingWho(c)); // v1.7.29: a person, a reason, or both
       if (c.status === 'tunggu' && c.waiting_note) row('f_note', c.waiting_note);
       row('lbl_koreksi', String(c.koreksi));
       row('lbl_moved', String(c.moved));
-      row('lbl_viewers', c['private'] ? t('lbl_private') + ': ' + t('f_viewers_help') + (c.parent ? ' ' + t('f_viewers_help_sub') : '') +
-        (r.data.viewers.length ? ' ' + t('lbl_also') + ' ' + namesOf(r.data.viewers) : '') : t('lbl_everyone'));
       if (c.routine_key) row('lbl_routine', '✓');
       // v1.2: what can be done comes first; the facts follow it
       var facts = h('div', { cls: 'table-wrap' }, dl);
       var bodyText = c.body ? h('p', { cls: 'body', text: c.body }) : null;
 
       var acts = h('div', { cls: 'acts row' });
-      var extra = h('div', { cls: 'extra' });
       if (can.start) acts.appendChild(h('button', { type: 'button', id: 'd-start', text: t('btn_start'), onclick: function () {
         act(c.id, 'start', {}, slot).then(function (x) { if (!x.ok && /^limit_active/.test(x.data.error)) overrideRetry(c, 'start', slot, 'btn_start_override'); });
       } }));
@@ -1563,11 +1622,6 @@
           h('label', { for: reason.id, text: t('f_reason') }), reason, h('button', { type: 'submit', id: 'd-return-send', text: t('btn_send') })));
       } }));
       // v1.8.9: act-more = the rarer ones, which a phone keeps behind its Lainnya button (#d-more)
-      if (can.due) acts.appendChild(h('button', { type: 'button', id: 'd-due', cls: 'secondary act-more', text: t('btn_move_due'), onclick: function () { clear(extra); extra.appendChild(dueForm(c, slot)); } }));
-      if (can.owner) acts.appendChild(h('button', { type: 'button', id: 'd-owner', cls: 'secondary act-more', text: t('btn_reassign'), onclick: function () { clear(extra); extra.appendChild(ownerForm(c, slot)); } }));
-      // v1.6: the team and who may see the task
-      if (can.team) acts.appendChild(h('button', { type: 'button', id: 'd-team', cls: 'secondary act-more', text: t('btn_team'), onclick: function () { clear(extra); extra.appendChild(teamForm(c, slot)); } }));
-      if (can.viewers) acts.appendChild(h('button', { type: 'button', id: 'd-viewers', cls: 'secondary act-more', text: t('btn_viewers'), onclick: function () { clear(extra); extra.appendChild(viewersForm(c, r.data.viewers, slot)); } }));
       if (can.cancel) acts.appendChild(h('button', { type: 'button', id: 'd-cancel', cls: 'danger act-more', text: t('btn_cancel_card'), onclick: function () { clear(extra); extra.appendChild(cancelForm(c, slot)); } }));
       // v1.6.8: its Pemberi approves or turns it down; a director may turn it down; the Penerima who added it takes it back
       if (can.approve) acts.appendChild(h('button', { type: 'button', id: 'd-approve', text: t('btn_approve'), onclick: function () { act(c.id, 'approve', {}, slot); } }));
@@ -1621,7 +1675,7 @@
             h('span', { cls: 'meta' }, h('span', { cls: 'tid', text: '#' + s.id }), statusBadge(s.status), ageBadge(s.age),
               h('span', { cls: 'who' }, avatar(s.owner, 'sm'), h('span', { text: teamLabel(s) })))));
         });
-        box.appendChild(subs.length ? sl : h('p', { cls: 'muted', text: t('no_subtasks') }));
+        box.appendChild(subs.length ? sl : h('p', { cls: 'muted'}));
         if (can.sub || can.sub_propose) box.appendChild(h('div', { cls: 'row' }, h('button', { type: 'button', id: 'd-add-sub', cls: 'secondary', text: t('btn_add_sub'), onclick: function () {
           go('new', String(c.id));
         } })));
@@ -2100,6 +2154,7 @@
     var nick = h('input', { id: 'pd-nick', type: 'text', maxlength: '40', autocomplete: 'off' });
     var role = h('select', { id: 'pd-role' }, h('option', { value: 'staf', text: t('role_staf') }), h('option', { value: 'direktur', text: t('role_direktur') }));
     var keeper = h('input', { id: 'pd-keeper', type: 'checkbox', checked: !!(p && p.keeper === 1) });
+    var updater = h('input', { id: 'pd-updater', type: 'checkbox', checked: !!(p && p.updater === 1) }); // v1.7.43
     var active = p ? h('input', { id: 'pd-active', type: 'checkbox', checked: p.active === 1 }) : null;
     if (p) { name.value = p.name; user.value = p.username || ''; nick.value = p.nick; role.value = p.role; }
     var was = p ? { name: p.name, nick: p.nick } : null; // v1.8.8: what name and nickname were when filled
@@ -2124,7 +2179,7 @@
             // v1.8.8: a person changes their own name and nickname too, so these two go only when changed here: a box
             // left as the table loaded it must not write that back over the person's newer edit
             var sent = { name: name.value, nick: nick.value };
-            var body = { username: user.value, role: role.value, keeper: keeper.checked, active: active.checked };
+            var body = { username: user.value, role: role.value, keeper: keeper.checked, updater: updater.checked, active: active.checked };
             if (edited(sent.name, was.name)) body.name = sent.name;
             if (edited(sent.nick, was.nick)) body.nick = sent.nick;
             api('POST', '/api/people/' + encodeURIComponent(p.id), body).then(function (x) {
@@ -2138,12 +2193,12 @@
               if (x.ok) reload();
             });
           } else {
-            api('POST', '/api/people', { name: name.value, username: user.value, nick: nick.value, role: role.value, keeper: keeper.checked }).then(function (x) {
+            api('POST', '/api/people', { name: name.value, username: user.value, nick: nick.value, role: role.value, keeper: keeper.checked, updater: updater.checked }).then(function (x) {
               // the PIN has its own slot (as Reset PIN's): a refused next try on the emptied form must not wipe it
               answer(x.ok ? rmsg : msg, x, function () { return pinLine(x.data.person.name, x.data.pin); });
               if (!x.ok) return;
               clear(msg);
-              name.value = ''; user.value = ''; nick.value = ''; role.value = 'staf'; keeper.checked = false; // ready for the next person
+              name.value = ''; user.value = ''; nick.value = ''; role.value = 'staf'; keeper.checked = false; updater.checked = false; // ready for the next person
               reload();
             });
           }
@@ -2154,6 +2209,7 @@
           h('label', { for: 'pd-role', text: t('p_role') }), role,
           active ? h('label', { cls: 'check', for: 'pd-active' }, active, h('span', { text: t('p_active') })) : null,
           h('label', { cls: 'check', for: 'pd-keeper' }, keeper, h('span', { text: t('p_keeper') })),
+          h('label', { cls: 'check', for: 'pd-updater' }, updater, h('span', { text: t('p_updater') })),
           h('div', { cls: 'row' }, h('button', { type: 'submit', id: p ? 'pd-save' : 'pd-add', text: p ? t('btn_save') : t('p_add') })),
           msg),
         p ? h('div', { cls: 'row dlg-out' }, h('button', { type: 'button', id: 'pd-reset', cls: 'secondary', text: t('p_reset'), onclick: function () {
@@ -2530,6 +2586,43 @@
           h('p', { cls: 'muted fhelp', text: t('ann_f_file_help') }),
           h('div', { cls: 'row' }, h('button', { type: 'submit', id: 'ann-save', text: t('btn_save') }),
             h('button', { type: 'button', id: 'ann-cancel', cls: 'secondary', text: t('ann_cancel'), onclick: function () { dlg.close(); } })),
+          msg)));
+    layer.appendChild(dlg);
+    dlg.showModal();
+    title.focus();
+  }
+
+  // The note form in a native <dialog>, as Pengumuman's, opened over Notifikasi (v1.7.44). u: a note to change instead of a new one.
+  function openUpdForm(added, u) {
+    var openerId = u ? 'upd-edit-' + u.id : 'upd-new';
+    var msg = h('div', { cls: 'msg' });
+    var title = h('input', { id: 'upd-title', type: 'text', maxlength: '200', autocomplete: 'off' });
+    var body = h('textarea', { id: 'upd-body', rows: '8', maxlength: '5000' });
+    if (u) { title.value = u.title; body.value = u.body; }
+    var dlg = h('dialog', { id: 'upd-dlg', cls: 'dlg', 'aria-labelledby': 'upd-dlg-h', onclose: function () {
+      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+      var o = document.getElementById(openerId);
+      if (o) o.focus(); // back to the button that opened it
+    } },
+      h('div', { cls: 'dr-head' }, h('h1', { id: 'upd-dlg-h', cls: 'dr-title', text: t(u ? 'upd_dlg_edit' : 'upd_dlg_new') }),
+        h('button', { type: 'button', id: 'upd-dlg-close', cls: 'icon-btn secondary', 'aria-label': t('close'), onclick: function () { dlg.close(); } }, icon('close'))),
+      h('div', { cls: 'dr-body' },
+        h('p', { cls: 'muted', id: 'upd-note', text: t(u ? 'upd_dlg_note_edit' : 'upd_dlg_note') }),
+        h('form', { id: 'upd-form', onsubmit: function (ev) {
+          ev.preventDefault();
+          var submit = document.getElementById('upd-save');
+          if (submit.disabled) return; // a second tap saves nothing twice
+          submit.disabled = true;
+          api('POST', u ? '/api/updates/' + u.id + '/edit' : '/api/updates', { title: title.value, body: body.value }).then(function (x) {
+            if (!x.ok) { submit.disabled = false; showErr(msg, x); (x.data && x.data.error === 'need_upd_body' ? body : title).focus(); return; }
+            if (dlg.open) dlg.close();
+            added();
+          });
+        } },
+          h('label', { for: 'upd-title', text: t('upd_f_title') }), title,
+          h('label', { for: 'upd-body', text: t('upd_f_body') }), body,
+          h('div', { cls: 'row' }, h('button', { type: 'submit', id: 'upd-save', text: t('btn_save') }),
+            h('button', { type: 'button', id: 'upd-cancel', cls: 'secondary', text: t('upd_cancel'), onclick: function () { dlg.close(); } })),
           msg)));
     layer.appendChild(dlg);
     dlg.showModal();

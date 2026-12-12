@@ -56,10 +56,15 @@ CREATE TABLE IF NOT EXISTS announcements(
   id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, author TEXT NOT NULL REFERENCES people(id),
   pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0,1)), until TEXT, created_at BIGINT NOT NULL, edited_at BIGINT,
   archived_at BIGINT, archived_by TEXT REFERENCES people(id), file_name TEXT, file_mime TEXT, file_size BIGINT, file_stored TEXT);
+CREATE TABLE IF NOT EXISTS notif_read(
+  person TEXT NOT NULL REFERENCES people(id), event BIGINT NOT NULL REFERENCES events(id), PRIMARY KEY(person, event));
+CREATE TABLE IF NOT EXISTS app_updates(
+  id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, author TEXT NOT NULL REFERENCES people(id),
+  event BIGINT NOT NULL REFERENCES events(id), created_at BIGINT NOT NULL, edited_at BIGINT);
 `;
 // Load order for a move or a restore (a table after the ones it refers to), and the tables with an id sequence.
-export const TABLES = ['people', 'cards', 'card_people', 'evidence','events', 'routines', 'reviews', 'settings', 'sessions', 'todos', 'announcements'];
-export const SERIAL_TABLES = ['cards', 'evidence', 'events', 'routines', 'reviews', 'todos', 'announcements'];
+export const TABLES = ['people', 'cards', 'card_people', 'evidence','events', 'routines', 'reviews', 'settings', 'sessions', 'todos', 'announcements', 'notif_read', 'app_updates'];
+export const SERIAL_TABLES = ['cards', 'evidence', 'events', 'routines', 'reviews', 'todos', 'announcements', 'app_updates'];
 
 export function hashPin(pin) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -119,6 +124,8 @@ export function openDb(dataDir) {
   db.exec('ALTER TABLE people ADD COLUMN IF NOT EXISTS ann_seen_at BIGINT NOT NULL DEFAULT 0');
   // v1.8: the username typed at sign-in, unique (stored in lower case)
   db.exec(`ALTER TABLE people ADD COLUMN IF NOT EXISTS username TEXT; ${FILL_USERNAMES}; CREATE UNIQUE INDEX IF NOT EXISTS people_username ON people(username)`);
+  // v1.7.43: may write Pembaruan (app-update notes); a director sets it on the person. Nobody has it at first.
+  db.exec('ALTER TABLE people ADD COLUMN IF NOT EXISTS updater INTEGER NOT NULL DEFAULT 0 CHECK(updater IN (0,1))');
   // v1.7.24: the newest event a person has seen in their notifications (the bell); a later one that rings for them is
   // new. The column starts at the newest event when it is added, so nobody's bell opens on the whole history; a
   // restart changes nobody's. Never sent to anyone.
@@ -138,6 +145,8 @@ export function openDb(dataDir) {
   }
   // v1.6: the task a sub-task belongs to (one level only)
   db.exec('ALTER TABLE cards ADD COLUMN IF NOT EXISTS parent BIGINT REFERENCES cards(id); CREATE INDEX IF NOT EXISTS cards_parent ON cards(parent)');
+  // v1.7.40: on hold waiting for someone not on Office Board, by the name typed (waiting_on stays a person id or null)
+  db.exec('ALTER TABLE cards ADD COLUMN IF NOT EXISTS waiting_name TEXT');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
     db.prepare('INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT DO NOTHING').run(k, String(v));
   }

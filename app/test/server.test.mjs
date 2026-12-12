@@ -266,6 +266,17 @@ test('R6 tunggu needs a person or a reason and is not active', T, async () => {
   assert.equal((await a.act(DEWI, ids[3], 'start')).status, 200, 'a card in tunggu does not count toward the limit');
   const nums = await a.req(DEWI, 'GET', '/api/numbers');
   assert.equal(nums.json.rows.find((r) => r.person === DEWI).active_now, 2);
+  // v1.7.40 (the owner, 10 Dec 2026): or the typed name of someone not on Office Board
+  refusal(await a.act(DEWI, ids[2], 'block', { waiting_on: '', waiting_name: '   ' }), 400, 'need_waiting_on');
+  assert.equal((await a.act(DEWI, ids[2], 'block', { waiting_on: '', waiting_name: '  Pak Vendor  ' })).status, 200);
+  assert.deepEqual([a.card(ids[2]).status, a.card(ids[2]).waiting_on, a.card(ids[2]).waiting_name, a.card(ids[2]).waiting_note], ['tunggu', null, 'Pak Vendor', null]);
+  const ev = a.db.prepare("SELECT detail FROM events WHERE card = ? AND kind = 'block' ORDER BY id DESC LIMIT 1").get(ids[2]);
+  assert.equal(JSON.parse(ev.detail).after.waiting_name, 'Pak Vendor', 'the history has the name');
+  assert.equal((await a.act(DEWI, ids[2], 'unblock')).status, 200);
+  assert.deepEqual([a.card(ids[2]).status, a.card(ids[2]).waiting_name], ['jalan', null], 'Lanjut clears it');
+  // a person picked is the one waited on; a name sent beside it is not kept
+  assert.equal((await a.act(DEWI, ids[2], 'block', { waiting_on: EKO, waiting_name: 'Pak Vendor' })).status, 200);
+  assert.deepEqual([a.card(ids[2]).waiting_on, a.card(ids[2]).waiting_name], [EKO, null]);
 });
 
 test('R6 macet after more than 2 working days', T, async () => {

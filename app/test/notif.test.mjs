@@ -1,5 +1,5 @@
-// v1.7.24: the bell. What rings, for whom, and what is new: GET /api/notifications (since v1.7.27 only the ones not seen
-// yet; POST /api/notifications/seen marks them once the screen has drawn them), GET /api/notifications/count and
+// v1.7.24: the bell. What rings, for whom, and what is new: GET /api/notifications (since v1.7.40 an item stays until
+// POST /api/notifications/read says it was clicked), GET /api/notifications/count and
 // /api/me's notif_new. Fictional people only (test/fixture/people.json).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,12 +17,13 @@ async function signedIn() {
   const a = await startApp({ tag: 'notif' });
   apps.push(a);
   for (const w of EVERYONE) await a.login(w);
-  // what rings for w, as [kind, card, actor]; a.bell opens the list as the screen does (load it, then mark what it drew)
+  // what rings for w, as [kind, card, actor]; a.bell opens the list and clicks every item a click takes away (v1.7.40:
+  // the events; a task not started yet or waiting for my decision is not taken away by a click, so the screen sends none)
   a.list = async (w) => { const r = await a.req(w, 'GET', '/api/notifications'); assert.equal(r.status, 200, r.text); return r.json.items; };
-  a.seen = (w, upto) => a.req(w, 'POST', '/api/notifications/seen', { upto });
+  a.read = (w, id) => a.req(w, 'POST', '/api/notifications/read', { id });
   a.bell = async (w) => {
     const items = await a.list(w);
-    if (items.length) { const r = await a.seen(w, items[0].id); assert.equal(r.status, 200, r.text); }
+    for (const n of items) if (!n.todo && !n.wait) { const r = await a.read(w, n.id); assert.equal(r.status, 200, r.text); }
     return items;
   };
   a.rings = async (w) => (await a.bell(w)).map((n) => [n.kind, n.card, n.actor]);
@@ -92,9 +93,9 @@ test('NT3 a private task someone was taken off drops out of their bell', T, asyn
   assert.deepEqual((await a.rings(FAJAR)).filter((n) => n[1] === p), [], 'nor listed (title and text)');
 });
 
-test('NT6 v1.7.27: the list holds only what is not seen; loading it marks nothing; the mark is checked', T, async () => {
+test('NT6 v1.7.40: an item leaves only when it is clicked; opening the bell takes nothing away; the click is checked', T, async () => {
   const a = await signedIn();
-  // v1.7.31: on comments; a task not started yet ignores the mark (NT8), so the task here is started
+  // on comments; a task not started yet has its own rule (NT8), so the task here is started
   const c = await a.create(DEWI, { owner: EKO, members: [FAJAR] });
   assert.equal((await a.act(EKO, c, 'start')).status, 200);
   const say = async (text) => assert.equal((await a.act(DEWI, c, 'comment', { text, purpose: 'lampiran' })).status, 200);
@@ -103,22 +104,35 @@ test('NT6 v1.7.27: the list holds only what is not seen; loading it marks nothin
   const texts = async (w) => (await a.list(w)).map((n) => n.text);
   const two = await a.list(EKO);
   assert.deepEqual(two.map((n) => n.text), ['Dua', 'Satu'], 'newest first');
-  assert.deepEqual(await texts(EKO), ['Dua', 'Satu'], 'loading the list marks nothing (a list that never arrived takes nothing away)');
+  assert.deepEqual(await texts(EKO), ['Dua', 'Satu'], 'opening the list again takes nothing away');
   assert.equal(await a.count(EKO), 2);
-  const r = await a.seen(EKO, two[1].id);
+  // a page from before v1.7.40 still sends the old mark on every open: it is gone, so it takes nothing away
+  assert.equal((await a.req(EKO, 'POST', '/api/notifications/seen', { upto: two[0].id })).status, 404);
+  assert.deepEqual(await texts(EKO), ['Dua', 'Satu'], 'and moved nothing');
+  // the OLDER one clicked: the newer one stays (a mark up to the clicked one would take both or neither)
+  const r = await a.read(EKO, two[1].id);
   assert.equal(r.status, 200, r.text);
-  assert.equal(r.json.n, 1, 'marked up to the older one: the answer carries the count left');
-  assert.deepEqual(await texts(EKO), ['Dua'], 'only the newer one is left');
-  assert.equal((await a.seen(EKO, 0)).status, 200);
-  assert.deepEqual(await texts(EKO), ['Dua'], 'a lower mark does not move it back');
-  for (const bad of ['x', '5', -1, 1.5, null, true, [5], undefined]) assert.equal((await a.seen(EKO, bad)).status, 400, 'refused: ' + JSON.stringify(bad));
-  assert.deepEqual(await texts(EKO), ['Dua'], 'and none of them moved the mark');
-  assert.equal((await a.seen(EKO, Number.MAX_SAFE_INTEGER)).status, 200);
-  assert.deepEqual(await a.list(EKO), [], 'all seen');
+  assert.equal(r.json.n, 1, 'the answer carries the count left');
+  assert.deepEqual(await texts(EKO), ['Dua'], 'only the clicked one left');
+  assert.equal((await a.read(EKO, two[1].id)).status, 200, 'a second click on it is harmless');
+  for (const bad of ['x', '5', -1, 0, 1.5, null, true, [5], undefined]) assert.equal((await a.read(EKO, bad)).status, 400, 'refused: ' + JSON.stringify(bad));
+  const reads = () => a.db.prepare('SELECT COUNT(*) AS n FROM notif_read').get().n;
+  const before = reads();
+  assert.equal((await a.read(EKO, Number.MAX_SAFE_INTEGER)).status, 200);
+  assert.equal(reads(), before, 'an id no event has writes nothing');
+  assert.deepEqual(await texts(EKO), ['Dua'], 'and none of them took anything away');
   await say('Tiga');
-  assert.deepEqual(await texts(EKO), ['Tiga'], 'a mark past the newest event is kept to it: a later comment still rings');
-  assert.deepEqual(await texts(FAJAR), ['Tiga', 'Dua', 'Satu'], "Eko's marks leave Fajar's list alone");
-  assert.equal((await a.req(null, 'POST', '/api/notifications/seen', { upto: 1 })).status, 401, 'the mark needs a session');
+  assert.deepEqual(await texts(EKO), ['Tiga', 'Dua'], 'a later comment rings beside the unclicked one');
+  assert.deepEqual(await texts(FAJAR), ['Tiga', 'Dua', 'Satu'], "Eko's click leaves Fajar's list alone");
+  assert.equal((await a.req(null, 'POST', '/api/notifications/read', { id: two[0].id })).status, 401, 'a click needs a session');
+  // a task not started yet keeps its own rule: a click (were one sent) does not take it away, only Mulai does
+  const t = await a.create(DEWI, { owner: EKO, title: 'Belum mulai' });
+  const todo = (await a.list(EKO)).find((n) => n.todo && n.card === t);
+  assert.ok(todo && todo.id > 0, 'control: the task waits in the bell, with its create event id');
+  assert.equal((await a.read(EKO, todo.id)).status, 200);
+  assert.ok((await a.list(EKO)).some((n) => n.todo && n.card === t), 'still there after a click');
+  assert.equal((await a.act(EKO, t, 'start')).status, 200);
+  assert.ok(!(await a.list(EKO)).some((n) => n.card === t), 'gone after Mulai');
 });
 
 test('NT5 a NUL pasted into a comment or a title breaks neither /api/me nor the bell', T, async () => {
@@ -131,36 +145,37 @@ test('NT5 a NUL pasted into a comment or a title breaks neither /api/me nor the 
   assert.deepEqual((await a.rings(EKO)).map((n) => n[0]), ['create'], 'the task rings its PIC');
 });
 
-test('NT4 the seen mark: added at the newest event, kept by a restart, a person added later starts now', T, async () => {
+test('NT4 the floor (notif_seen_id): added at the newest event, kept by a restart, a person added later starts now', T, async () => {
   const a = await signedIn();
   await a.create(DEWI, { owner: EKO });
   const c = await a.create(DEWI, { owner: EKO });
-  await a.bell(EKO); // Eko's mark moves to the newest event that rings for him
-  await a.create(DEWI, { owner: FAJAR }); // a later event: Fajar's count is 1
-  const marks = () => JSON.stringify(a.db.prepare('SELECT id, notif_seen_id FROM people ORDER BY id').all());
-  const before = marks();
-  assert.notEqual(a.db.prepare('SELECT notif_seen_id FROM people WHERE id = ?').get(EKO).notif_seen_id, 0, 'control: Eko has a mark');
-  const { createApp } = await import(pathToFileURL(path.join(APP_DIR, 'server.mjs')).href);
-  const again = createApp({ dataDir: a.dataDir, seedDir: FIXTURE, quiet: true });
-  await again.listen(0, '127.0.0.1'); await again.close();
-  assert.equal(marks(), before, 'a restart changes nobody\'s mark');
-  assert.equal(await a.count(FAJAR), 1);
-  const maxEvent = () => a.db.prepare('SELECT MAX(id) AS m FROM events').get().m;
-  const r = await a.req(D1, 'POST', '/api/people', { name: 'Hana Kusuma', role: 'staf', username: 'hana' }); // v1.8: a new person needs a username
-  assert.equal(r.status, 201, r.text);
-  assert.equal(a.db.prepare('SELECT notif_seen_id FROM people WHERE id = ?').get(r.json.person.id).notif_seen_id, maxEvent() - 1, 'a new person starts at the newest event before their own');
   // an older database without the column: it is added at the newest event for everyone
   assert.equal((await a.act(DEWI, c, 'comment', { text: 'Lama', purpose: 'lampiran' })).status, 200);
   assert.equal(await a.count(EKO), 3, 'control: a new comment for Eko, beside two tasks not started yet (v1.7.31)');
   const raw = rawDb(a.dataDir);
   raw.exec('ALTER TABLE people DROP COLUMN notif_seen_id');
   raw.close();
+  const { createApp } = await import(pathToFileURL(path.join(APP_DIR, 'server.mjs')).href);
   const old = createApp({ dataDir: a.dataDir, seedDir: FIXTURE, quiet: true });
   await old.listen(0, '127.0.0.1'); await old.close();
+  const maxEvent = () => a.db.prepare('SELECT MAX(id) AS m FROM events').get().m;
   const top = maxEvent();
   assert.deepEqual([...new Set(a.db.prepare('SELECT notif_seen_id AS s FROM people').all().map((x) => Number(x.s)))], [Number(top)], 'everyone at the newest event');
   assert.equal(await a.count(EKO), 2, 'so the bell opens on nothing old: only the two tasks not started yet');
-  assert.ok(c > 0);
+  // a restart changes nobody's floor (since v1.7.40 nothing moves it, not even opening or clicking the bell)
+  await a.bell(EKO);
+  const marks = () => JSON.stringify(a.db.prepare('SELECT id, notif_seen_id FROM people ORDER BY id').all());
+  const before = marks();
+  assert.ok(Number(top) > 0, 'control: the floor is not 0');
+  const again = createApp({ dataDir: a.dataDir, seedDir: FIXTURE, quiet: true });
+  await again.listen(0, '127.0.0.1'); await again.close();
+  assert.equal(marks(), before, 'a restart changes nobody\'s floor');
+  assert.deepEqual([...new Set(a.db.prepare('SELECT notif_seen_id AS s FROM people').all().map((x) => Number(x.s)))], [Number(top)], 'the bell moved nobody\'s floor');
+  await a.create(DEWI, { owner: FAJAR }); // a later event: Fajar's count is 1
+  assert.equal(await a.count(FAJAR), 1);
+  const r = await a.req(D1, 'POST', '/api/people', { name: 'Hana Kusuma', role: 'staf', username: 'hana' }); // v1.8: a new person needs a username
+  assert.equal(r.status, 201, r.text);
+  assert.equal(a.db.prepare('SELECT notif_seen_id FROM people WHERE id = ?').get(r.json.person.id).notif_seen_id, maxEvent() - 1, 'a new person starts at the newest event before their own');
 });
 
 test('NT7 a sub-task proposed by the parent\'s team rings the parent\'s Pemberi, not the proposer, the team or a director (v1.7.30)', T, async () => {

@@ -557,7 +557,7 @@ test('TM15 a sub-task of a started task starts itself; a task and its sub-tasks 
   assert.equal((await a.act(FAJAR, Q, 'block', { note: 'tunggu vendor' })).status, 200);
   const q2 = await a.create(DEWI, { title: 'Hubungi vendor', owner: FAJAR, parent: Q });
   assert.equal(a.card(q2).status, 'jalan');
-  // the bell: one item for the PIC of each sub-task that started itself, from who made it; seen, it leaves
+  // the bell: one item for the PIC of each sub-task that started itself, from who made it; clicked, it leaves
   const bell = async (w) => (await a.req(w, 'GET', '/api/notifications')).json.items;
   const started = async (w) => (await bell(w)).filter((n) => n.kind === 'create' && !n.todo && !n.wait).map((n) => [n.card, n.actor]);
   assert.deepEqual(await started(EKO), [[s2, D1], [s1, DEWI]]);
@@ -566,7 +566,7 @@ test('TM15 a sub-task of a started task starts itself; a task and its sub-tasks 
   assert.deepEqual(await started(DEWI), [], 'not the one who made them');
   const gita = await bell(GITA);
   assert.ok(gita.some((n) => n.todo && n.card === q1), 'the waiting one is in her bell until Mulai');
-  assert.equal((await a.req(GITA, 'POST', '/api/notifications/seen', { upto: gita[0].id })).status, 200);
-  assert.deepEqual(await started(GITA), [], 'seen: gone');
+  for (const n of gita) if (!n.todo && !n.wait) assert.equal((await a.req(GITA, 'POST', '/api/notifications/read', { id: n.id })).status, 200);
+  assert.deepEqual(await started(GITA), [], 'clicked: gone (v1.7.40)');
   assert.ok((await bell(GITA)).some((n) => n.todo && n.card === q1), 'the waiting one stays');
 });

@@ -9,7 +9,7 @@
  "limit_active": {"id":"Sudah ada {n} tugas berjalan. Selesaikan dulu sebelum mulai yang baru.","en":"There are already {n} tasks in progress. Finish one before starting a new one."},
  "need_proof": {"id":"Tanpa bukti, belum selesai. Tulis komentar dulu, atau lampirkan file.","en":"No proof, not done. Write a comment first, or attach a file."},
  "need_reason": {"id":"Tulis alasannya.","en":"Write the reason."},
- "need_waiting_on": {"id":"Pilih orang yang ditunggu, atau tulis alasannya.","en":"Choose who you are waiting for, or write the reason."},
+ "need_waiting_on": {"id":"Pilih orang yang ditunggu (atau ketik namanya), atau tulis alasannya.","en":"Choose who you are waiting for (or type their name), or write the reason."},
  "need_link": {"id":"Tautan harus diawali http:// atau https://.","en":"A link must start with http:// or https://."},
  "need_file": {"id":"File kosong atau tanpa nama.","en":"The file is empty or has no name."},
  "bad_state": {"id":"Dengan statusnya sekarang, tugas ini tidak bisa diubah seperti itu.","en":"This task cannot be changed that way in its current status."},
@@ -48,6 +48,8 @@
  "propose_plain": {"id":"Tugas yang menunggu persetujuan belum bisa punya tim atau sub-tugas. Pemberi mengaturnya setelah menyetujui.","en":"A task awaiting approval cannot have a team or sub-tasks yet. The requester sets them after approving."},
  "need_ann_title": {"id":"Tulis judul pengumuman.","en":"Write the announcement's title."},
  "need_ann_body": {"id":"Tulis isi pengumuman.","en":"Write the announcement's text."},
+ "need_upd_title": {"id":"Tulis judul pembaruan.","en":"Write the update's title."},
+ "need_upd_body": {"id":"Tulis apa yang berubah.","en":"Write what changed."},
  "ann_until_past": {"id":"Tanggal berlaku sudah lewat. Pilih hari ini atau sesudahnya, atau kosongkan.","en":"The end date has passed. Choose today or later, or leave it empty."},
  "ann_closed": {"id":"Pengumuman ini sudah di Arsip, jadi tidak bisa diubah lagi.","en":"This announcement is already in the Archive, so it cannot be changed any more."}
 }

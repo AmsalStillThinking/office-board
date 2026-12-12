@@ -168,6 +168,11 @@ label.check { display: flex; gap: 10px; align-items: center; font-weight: 400; m
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 14px; color: var(--muted); }
 .card-foot .who { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
 .inline-form { margin-top: 8px; padding: 10px; border: 1px dashed var(--line-2); border-radius: 10px; background: #fcfcfd; }
+/* v1.7.41: Tunda's Menunggu siapa | typed name on one row where the form's own box fits both, else stacked; boxes line
+   up at the bottom when a label wraps; with the name hidden the select takes the whole row */
+.block-pair { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 12px; }
+.block-pair > * { flex: 1 1 10em; min-width: 0; }
+.block-pair > :first-child { flex-basis: 17em; }
 
 /* ------------------------------------------------------------------ Papan Kantor */
 /* v1.7.12: one row: search, quick filter, PIC & tim, Hapus filter, then the view switch at the right end */
@@ -342,6 +347,10 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; background: var
 th, td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; }
 th { background: var(--bg); font-weight: 600; }
 .facts th { width: 38%; color: var(--muted); font-weight: 600; }
+/* v1.7.42: a fact with its Ubah at the right; the negative margin lets the 40 px button use the cell's 7 px padding */
+.fact-line { display: flex; align-items: center; gap: 8px; }
+.fact-line > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fact-line button { flex: none; margin: -7px 0; }
 #people-table td { vertical-align: middle; } /* v1.7.1: the name sits level with its Atur button */
 /* v1.7.2: Rutin as a table; the owner and "N hari sebelum" stay on one line. On a phone the table keeps its width and
    scrolls sideways in .table-wrap, instead of breaking "Bulanan · tanggal 10" into one word per line */
@@ -379,6 +388,8 @@ button.tut-card:hover { background: var(--panel); border-color: var(--accent); b
 .tut-t { font-weight: 600; overflow-wrap: anywhere; }
 .tut-len { font-size: 13px; color: var(--muted); }
 .dlg.tut-dlg { width: min(960px, calc(100% - 32px)); overflow: hidden; }
+/* v1.7.45: a bigger Notifikasi; the title row stays put and only the list scrolls */
+.dlg.notif-dlg[open] { width: min(960px, calc(100% - 32px)); max-height: min(90vh, 1000px); display: flex; flex-direction: column; overflow: hidden; }
 .dlg.tut-dlg.opening { pointer-events: none; } /* the second click of a double-click on a card must not hit the X or pause the video */
 .tut-dlg video { display: block; width: 100%; max-height: calc(100vh - 140px); background: #000; }
 
@@ -579,6 +590,11 @@ fieldset.new-subs legend { font-weight: 600; padding: 0 4px; }
 .ann .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; color: var(--muted); }
 .ann .meta .who { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
 .ann .body { margin: 0; }
+/* v1.7.44: the app-update box at the top of Notifikasi; .dr-body h2 / .meta would otherwise style it as a section label */
+.notif-upd { margin-bottom: 12px; }
+.notif-upd h2 { text-transform: none; letter-spacing: normal; color: var(--ink); }
+.notif-upd p { margin: 0; }
+.notif-upd .meta { margin-bottom: 0; }
 .ann-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line);
   border-radius: 10px; background: var(--bg); font-size: 14px; }
 .ann-file > .ic { width: 20px; height: 20px; color: var(--accent); }
